@@ -107,6 +107,13 @@
   flex-wrap: wrap;
 }
 
+/* 全选 / 反选 一组按钮推到行右端，读作该小节的批量操作而非标签的一部分。 */
+.presetActions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 6px;
+}
+
 .presetName {
   font-weight: 600;
   font-size: 13px;

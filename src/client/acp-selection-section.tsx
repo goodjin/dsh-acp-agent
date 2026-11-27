@@ -202,19 +202,23 @@ export function AcpSelectionPanel(
     return new Set(source)
   }
 
-  const toggle = (preset: AcpSelectionPreset, modelId: string, checked: boolean): void => {
+  /**
+   * Persist one preset's chosen model subset through the same path as a single
+   * checkbox: POST to the host selection route (落盘), then re-publish the model
+   * directories and re-read this section. `finalIds` is the post-guard list —
+   * callers must already have applied the zero-model protection (an empty list
+   * would drop the preset's current model out of the catalog and vanish the
+   * composer's effort axis).
+   * @param preset - 该 preset 小节。
+   * @param finalIds - 防零模型保护后的勾选 id 列表。
+   */
+  const persist = (preset: AcpSelectionPreset, finalIds: readonly string[]): void => {
     if (busy !== null) return
     setBusy(preset.preset)
-    const current = [...checkedIdsOf(preset)]
-    const next = checked
-      ? current.includes(modelId) ? current : [...current, modelId]
-      : current.filter(id => id !== modelId)
-    // Last model may not be unchecked: a row with zero models drops the current
-    // model out of the catalog, the composer's effort axis vanishes, and the host
-    // refuses the selection and reports it (the same guard the model picker uses).
-    // Restoring every model is the honest "back to default" — not an empty row.
-    const finalIds = next.length === 0 ? preset.models.map(model => model.id) : next
-    const payload = next.length === 0 || finalIds.length === preset.models.length
+    // 勾了全部 = 回到默认那一份（落盘删文件、undefined）；勾了一部分 = 存这份子集。
+    // 空列表不该到达这里（调用方的防零模型保护已保证），真到了也当 undefined 兜底，
+    // 不写「勾了零个」的留痕。
+    const payload = finalIds.length === 0 || finalIds.length === preset.models.length
       ? undefined
       : finalIds
     void (saveSelection?.(preset.preset, payload) ?? Promise.resolve())
@@ -224,6 +228,40 @@ export function AcpSelectionPanel(
       })
       .catch(() => undefined)
       .finally(() => setBusy(null))
+  }
+
+  const toggle = (preset: AcpSelectionPreset, modelId: string, checked: boolean): void => {
+    if (busy !== null) return
+    const current = [...checkedIdsOf(preset)]
+    const next = checked
+      ? current.includes(modelId) ? current : [...current, modelId]
+      : current.filter(id => id !== modelId)
+    // Last model may not be unchecked: a row with zero models drops the current
+    // model out of the catalog, the composer's effort axis vanishes, and the host
+    // refuses the selection and reports it (the same guard the model picker uses).
+    // Restoring every model is the honest "back to default" — not an empty row.
+    const finalIds = next.length === 0 ? preset.models.map(model => model.id) : next
+    persist(preset, finalIds)
+  }
+
+  /** 勾上该小节所有模型（= 回到默认全在，落盘 undefined）。 */
+  const selectAll = (preset: AcpSelectionPreset): void => {
+    if (busy !== null || preset.models.length === 0) return
+    persist(preset, preset.models.map(model => model.id))
+  }
+
+  /**
+   * 该小节勾选状态取反。
+   *
+   * 防零模型保护：取反后若一个都不剩（说明原先全勾），按现有「最后一个不让取消」
+   * 的规矩保持全量（落盘 undefined = 默认全显），不产生空白名单让该 preset 模型全消失。
+   */
+  const invertAll = (preset: AcpSelectionPreset): void => {
+    if (busy !== null || preset.models.length === 0) return
+    const checked = checkedIdsOf(preset)
+    const inverted = preset.models.map(model => model.id).filter(id => !checked.has(id))
+    const finalIds = inverted.length === 0 ? preset.models.map(model => model.id) : inverted
+    persist(preset, finalIds)
   }
 
   return (
@@ -266,6 +304,22 @@ export function AcpSelectionPanel(
                   <div className={styles.presetHead}>
                     <span className={styles.presetName}>{preset.name}</span>
                     <code className={styles.route}>{preset.preset}</code>
+                    {preset.models.length > 0 && (
+                      <span className={styles.presetActions}>
+                        <button
+                          type="button"
+                          className={styles.action}
+                          disabled={busy === preset.preset}
+                          onClick={() => { selectAll(preset) }}
+                        >{fallbackT('acpSelection.selectAll')}</button>
+                        <button
+                          type="button"
+                          className={styles.action}
+                          disabled={busy === preset.preset}
+                          onClick={() => { invertAll(preset) }}
+                        >{fallbackT('acpSelection.invertAll')}</button>
+                      </span>
+                    )}
                   </div>
                   {preset.models.length === 0
                     ? <p className={styles.note}>{fallbackT('acpSelection.noModels')}</p>
