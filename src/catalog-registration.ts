@@ -16,6 +16,38 @@ import type { AcpPresetConfig, PresetConfig } from './registry.ts'
 import { loadAllSelections } from './selection.ts'
 
 /**
+ * The preset configs mounted in this process, keyed by preset id.
+ *
+ * Module-level for the same reason the model-refresh refresher table is: the
+ * selection route is its own loader row and shares nothing with the preset
+ * rows but the module graph, yet its GET must answer with each preset's RAW
+ * model list — which lives in the preset row's config (`acp-codex` row carries
+ * Codex's declared models, `acp-grok` Grok's, …). Without this table the route
+ * has no way to reach that config (its `apply` gets an empty `deps`, never the
+ * host's preset config), so `configOf` reads `undefined` and every preset comes
+ * back with an empty model list — the settings section renders six empty
+ * subsections, nothing to check, so no whitelist ever lands and the picker
+ * stays all-on (2026-11-27 field report). Each preset row registers its own
+ * config as it mounts; re-mounting overwrites the entry.
+ */
+const presetConfigs = new Map<string, AcpPresetConfig>()
+
+/** Register (or replace) one preset's config. Called from the preset row. */
+export function registerPresetConfig(presetId: string, config: AcpPresetConfig): void {
+  presetConfigs.set(presetId, config)
+}
+
+/** One preset's config, or `undefined` when no preset row mounted one. */
+export function presetConfigOf(presetId: string): AcpPresetConfig | undefined {
+  return presetConfigs.get(presetId)
+}
+
+/** Forget every registered preset config (tests use this between cases). */
+export function clearPresetConfigs(): void {
+  presetConfigs.clear()
+}
+
+/**
  * One model as a live `session/new` reply reported it.
  *
  * The same shape `AcpDialect.readModels` returns, keyed by preset so several

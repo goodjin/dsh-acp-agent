@@ -30,7 +30,7 @@ import type { AcpPresetConfig, PresetConfig } from './registry.ts'
 import { makeSessionFactory } from './factory.ts'
 import type { DelegationMountSurface } from './factory.ts'
 import { forgetSession, stepPositionOfSession } from './step-position.ts'
-import { modelsOfPreset, registerCatalog, runtimeModels, runtimeModelsWithDeclaredWindows } from './catalog-registration.ts'
+import { modelsOfPreset, registerCatalog, registerPresetConfig, runtimeModels, runtimeModelsWithDeclaredWindows } from './catalog-registration.ts'
 import { cwdOfSession, servicesOf } from './switch-mount.ts'
 import { GatewayConversations } from './gateway.ts'
 import type { GatewaySessionAppend } from './gateway.ts'
@@ -212,6 +212,14 @@ export async function applyAcpPlugin(
   if (config.cwd !== undefined) {
     deps.report?.(`acp ${presetId}: 配置里的 cwd 已忽略，外部会话只用会话自己的工作区`)
   }
+  // Register this row's config so the selection route's GET can reach the RAW
+  // model list it serves. The route is its own loader row and gets no host
+  // config, so without this its `configOf` reads `undefined` and every preset
+  // comes back empty (the settings section then renders six blank subsections,
+  // no whitelist ever lands, the picker stays all-on). Synchronous, before the
+  // catalog read below — the route answers lazily at settings-open time, by
+  // which point every preset row has long since mounted.
+  registerPresetConfig(presetId, config)
   const presets: PresetConfig = { presets: { [presetId]: config } }
   // The ledger the factory feeds and the catalog reads, created BEFORE the
   // factory so the wiring below can hand both ends the same object. Created

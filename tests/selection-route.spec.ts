@@ -20,6 +20,7 @@ import {
   writeSelection,
 } from '../src/selection.ts'
 import { apply, notOurs, registerSelectionRoute, SELECTION_ROUTE_PATH } from '../src/selection-route.ts'
+import { clearPresetConfigs, registerPresetConfig } from '../src/catalog-registration.ts'
 
 let dir = ''
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'wb-selroute-')) })
@@ -179,6 +180,44 @@ describe('selection-route', () => {
   it('notOurs 文案不透内部腔', () => {
     const reply = notOurs('acp-qoder-global')
     expect(reply.error).not.toContain('internal')
+  })
+
+  // 回归（2026-11-27 实机）：GET 的默认 configOf 读不到 preset 配置时，6 个
+  // preset 的 RAW 模型清单恒为空 → 设置段六个空小节、勾选落不了盘、picker 不
+  // 屏蔽。根因是 selection-route 作为独立 loader 行拿不到宿主 preset 配置；
+  // 修复走 presetConfigOf 注册表（preset 行挂载时注册）。这条测试不注入
+  // configOf/modelsOf，专测默认路径：注册表有真实 config 时 GET 必须出非空清单。
+  it('默认 configOf 从 presetConfigOf 注册表拼配置：GET 出非空 RAW 清单（防回归）', async () => {
+    clearPresetConfigs()
+    registerPresetConfig('acp-codex', {
+      agent: 'codex',
+      models: [{ id: 'gpt-6.1-sol[low]', name: '6.1 Sol (low)' }, { id: 'gpt-6.1-sol[high]', name: '6.1 Sol (high)' }],
+    })
+    registerPresetConfig('acp-grok', { agent: 'grok', models: [{ id: 'grok-4.7', name: 'Grok 4.7' }] })
+    const { ctx, routes } = fakeHost()
+    // 不注入 configOf / modelsOf：走生产默认路径。
+    registerSelectionRoute(ctx)
+    const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'GET')
+    expect(reply['ok']).toBe(true)
+    const presets = reply['presets'] as { preset: string; models: { id: string }[] }[]
+    // 注册表里有的 preset 出非空清单；没注册的（acp-claude 等）出空——诚实缺失。
+    expect(presets.find(p => p.preset === 'acp-codex')?.models.map(m => m.id))
+      .toEqual(['gpt-6.1-sol[low]', 'gpt-6.1-sol[high]'])
+    expect(presets.find(p => p.preset === 'acp-grok')?.models.map(m => m.id))
+      .toEqual(['grok-4.7'])
+    expect(presets.find(p => p.preset === 'acp-claude')?.models).toEqual([])
+    clearPresetConfigs()
+  })
+
+  it('默认 configOf：注册表空时 GET 仍 200 且 presets 齐全（不抛、不崩）', async () => {
+    clearPresetConfigs()
+    const { ctx, routes } = fakeHost()
+    registerSelectionRoute(ctx)
+    const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'GET')
+    expect(reply['ok']).toBe(true)
+    const presets = reply['presets'] as { preset: string; models?: unknown }[]
+    expect(presets.map(p => p.preset)).toEqual(['acp-codex', 'acp-claude', 'acp-grok', 'acp-cursor', 'acp-zcode', 'acp-minimax'])
+    expect(presets.every(p => p.models === undefined || Array.isArray(p.models))).toBe(true)
   })
 })
 

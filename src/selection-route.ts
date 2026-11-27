@@ -21,7 +21,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { clearSelection, currentSelection, writeSelection } from './selection.ts'
 import { ACP_SELECTION_SCOPES, isAcpSelectionScope } from './selection.ts'
-import { modelsOfPreset } from './catalog-registration.ts'
+import { modelsOfPreset, presetConfigOf } from './catalog-registration.ts'
+import { dialectForAgent } from './dialect-registry.ts'
 import type { PresetConfig } from './registry.ts'
 
 /** 一份 RAW 模型清单的最小形状（设置段据此画勾选框）。 */
@@ -118,10 +119,34 @@ export function apply(ctx: SelectionContext, deps: SelectionRouteDeps = {}): voi
  * @param deps - 可选注入面；测试换假件。
  */
 export function registerSelectionRoute(ctx: SelectionContext, deps: SelectionRouteDeps = {}): void {
-  const configOf = deps.configOf ?? (() => undefined)
+  // `configOf` rebuilds a PresetConfig from the per-preset configs the preset
+  // rows registered at mount (catalog-registration.ts's `presetConfigOf`). The
+  // route is its own loader row and receives no host config, so this table is
+  // the only way its GET can reach each preset's declared model list. A preset
+  // no row mounted contributes nothing — `modelsOfPreset` answers `[]` for an
+  // unknown id, so an unregistered preset is honestly absent, never fatal.
+  const configOf = deps.configOf ?? ((): PresetConfig | undefined => {
+    const presets: Record<string, PresetConfig['presets'][string]> = {}
+    let any = false
+    for (const scope of ACP_SELECTION_SCOPES) {
+      const preset = presetConfigOf(scope)
+      if (preset !== undefined) {
+        presets[scope] = preset
+        any = true
+      }
+    }
+    return any ? { presets } : undefined
+  })
   const modelsOf = deps.modelsOf ?? ((presetId: string) => {
     const config = configOf()
-    return config === undefined ? [] : modelsOfPreset(config, { dialectFor: () => undefined }, presetId)
+    if (config === undefined) return []
+    // modelsOfPreset only returns the declared list for a preset that has a
+    // frame dialect or is a model-backed agent; without the real dialect it
+    // would read codex/grok/claude as "no models" (2026-11-27 field report:
+    // six empty subsections). The dialect table is module-level, so the route
+    // reaches it the same way the factory does.
+    const preset = config.presets[presetId]
+    return modelsOfPreset(config, { dialectFor: () => dialectForAgent(preset?.agent) }, presetId)
   })
   const selectionOf = deps.selectionOf ?? currentSelection
   const persist = deps.persist ?? { write: writeSelection, clear: clearSelection }
