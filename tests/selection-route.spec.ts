@@ -38,8 +38,10 @@ describe('applySelection 语义（正向白名单）', () => {
   it('undefined（没勾过）→ 原样返回，默认全在', () => {
     expect(applySelection(models, undefined)).toEqual(models)
   })
-  it('空数组（一个都不勾）→ 当作没勾过，原样返回，防零模型', () => {
-    expect(applySelection(models, [])).toEqual(models)
+  it('空数组（显式空名单）→ 原样返回空：该 preset 不展示任何模型', () => {
+    // 反选清空 = 显式空名单，宿主隐藏空 group（用户合法选择）。防零保护在客户端
+    // （单勾取消最后一个时不发空），白名单语义如实反映空名单。
+    expect(applySelection(models, [])).toEqual([])
   })
   it('有值 → 只留勾中的那几个', () => {
     expect(applySelection(models, ['a', 'c'])).toEqual([{ id: 'a' }, { id: 'c' }])
@@ -171,6 +173,24 @@ describe('selection-route', () => {
     expect(cleared).toBe(true)
   })
 
+  it('POST ids 为显式 []（反选清空）→ write 空名单，不 clear', async () => {
+    const { ctx, routes } = fakeHost()
+    const written: { scope: string; ids: string[] }[] = []
+    let cleared = false
+    registerSelectionRoute(ctx, {
+      configOf: () => ({ presets: { 'acp-grok': { agent: 'grok' } } }) as never,
+      persist: {
+        write: async (scope, ids) => { written.push({ scope, ids: [...ids] }) },
+        clear: async () => { cleared = true },
+      },
+    })
+    const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'POST', { preset: 'acp-grok', ids: [] })
+    expect(reply['ok']).toBe(true)
+    expect(reply['selected']).toEqual([])
+    expect(cleared).toBe(false)
+    expect(written).toEqual([{ scope: 'acp-grok', ids: [] }])
+  })
+
   it('apply 装载入口：挂上路由', () => {
     const { ctx, routes } = fakeHost()
     apply(ctx, { configOf: () => ({ presets: {} }) as never })
@@ -180,6 +200,52 @@ describe('selection-route', () => {
   it('notOurs 文案不透内部腔', () => {
     const reply = notOurs('acp-qoder-global')
     expect(reply.error).not.toContain('internal')
+  })
+
+  // 回归（反选清空全链路）：全选后反选 = 该 agent 这轮不展示任何模型。
+  // 链路：POST ids:[] → 路由 write([]) 落盘 → GET 读回 selected:[] →
+  // applySelection(models, []) → 空清单（宿主隐藏空 group）。注入一个基于临时
+  // DSH_HOME 的 persist + selectionOf（都走 selection.ts 的真实读写，只是把
+  // DSH_HOME 指到临时目录），端到端验一遍且不碰真实 ~/.dsh。
+  it('反选到零全链路：POST [] 落盘 → GET 读回 [] → applySelection → 空清单', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'wb-selchain-'))
+    const env = { DSH_HOME: dir }
+    // 内存快照（GET 同步读它）与落盘（验证真的写了 []）分离：persist 同时
+    // 更新两者；落盘写到临时 DSH_HOME，不碰真实 ~/.dsh。
+    const snapshot = new Map<string, readonly string[]>([['acp-grok', ['grok-4.7']]])
+    await writeSelection('acp-grok', ['grok-4.7'], undefined, env)
+    const { ctx, routes } = fakeHost()
+    registerPresetConfig('acp-grok', { agent: 'grok', models: [{ id: 'grok-4.7', name: 'Grok 4.7' }] })
+    registerSelectionRoute(ctx, {
+      persist: {
+        write: async (scope, ids) => {
+          snapshot.set(scope, [...ids])
+          await writeSelection(scope, [...ids], undefined, env)
+        },
+        clear: async (scope) => {
+          snapshot.delete(scope)
+          await clearSelection(scope, undefined, env)
+        },
+      },
+      selectionOf: scope => snapshot.get(scope),
+    })
+    const handler = routes.get(SELECTION_ROUTE_PATH)!
+    // 全选：GET 读回快照里的全选名单。
+    let reply = await callJson(handler, 'GET')
+    let grok = (reply['presets'] as { preset: string; selected: unknown }[]).find(p => p.preset === 'acp-grok')
+    expect(grok?.selected).toEqual(['grok-4.7'])
+    // 反选清空：POST ids:[] → 快照存 []，落盘写空名单。
+    await callJson(handler, 'POST', { preset: 'acp-grok', ids: [] })
+    reply = await callJson(handler, 'GET')
+    grok = (reply['presets'] as { preset: string; selected: unknown }[]).find(p => p.preset === 'acp-grok')
+    expect(grok?.selected).toEqual([])
+    // applySelection([]) → 空清单（宿主据此隐藏该 preset 的 group）。
+    expect(applySelection([{ id: 'grok-4.7' }], [])).toEqual([])
+    // 落盘文件真的是空名单 {"ids":[]}，不是被 clear 删掉（区分「清空」与「默认」）。
+    const text = await readSelection('acp-grok', undefined, env)
+    expect(text).toEqual([])
+    await rm(dir, { recursive: true, force: true })
+    clearPresetConfigs()
   })
 
   // 回归（2026-11-27 实机）：GET 的默认 configOf 读不到 preset 配置时，6 个

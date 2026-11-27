@@ -205,22 +205,18 @@ export function AcpSelectionPanel(
   /**
    * Persist one preset's chosen model subset through the same path as a single
    * checkbox: POST to the host selection route (落盘), then re-publish the model
-   * directories and re-read this section. `finalIds` is the post-guard list —
-   * callers must already have applied the zero-model protection (an empty list
-   * would drop the preset's current model out of the catalog and vanish the
-   * composer's effort axis).
+   * directories and re-read this section.
+   *
+   * 落盘语义对齐宿主路由：`finalIds` 等于该节全部模型 → 发 undefined（删文件 =
+   * 默认全在）；否则发 `finalIds` 本身（含空数组 = 反选清空的显式空名单，宿主
+   * 据此隐藏该 preset 的 group）。
    * @param preset - 该 preset 小节。
-   * @param finalIds - 防零模型保护后的勾选 id 列表。
+   * @param finalIds - 该节最终勾选 id 列表（调用方已按需处理防零）。
    */
   const persist = (preset: AcpSelectionPreset, finalIds: readonly string[]): void => {
     if (busy !== null) return
     setBusy(preset.preset)
-    // 勾了全部 = 回到默认那一份（落盘删文件、undefined）；勾了一部分 = 存这份子集。
-    // 空列表不该到达这里（调用方的防零模型保护已保证），真到了也当 undefined 兜底，
-    // 不写「勾了零个」的留痕。
-    const payload = finalIds.length === 0 || finalIds.length === preset.models.length
-      ? undefined
-      : finalIds
+    const payload = finalIds.length === preset.models.length ? undefined : finalIds
     void (saveSelection?.(preset.preset, payload) ?? Promise.resolve())
       .then(() => {
         refreshGlobalCatalog?.()
@@ -240,6 +236,7 @@ export function AcpSelectionPanel(
     // model out of the catalog, the composer's effort axis vanishes, and the host
     // refuses the selection and reports it (the same guard the model picker uses).
     // Restoring every model is the honest "back to default" — not an empty row.
+    // (反选清空的「允许零模型」走 invertAll 那条路，这里保留单勾的防零保护。)
     const finalIds = next.length === 0 ? preset.models.map(model => model.id) : next
     persist(preset, finalIds)
   }
@@ -251,17 +248,15 @@ export function AcpSelectionPanel(
   }
 
   /**
-   * 该小节勾选状态取反。
-   *
-   * 防零模型保护：取反后若一个都不剩（说明原先全勾），按现有「最后一个不让取消」
-   * 的规矩保持全量（落盘 undefined = 默认全显），不产生空白名单让该 preset 模型全消失。
+   * 该小节勾选状态取反。如实取反、允许结果为零：全选后反选 = 该 agent 这轮
+   * 不展示任何模型（落显式空名单 []，宿主隐藏其 group）。要恢复得进「acp-agent」
+   * 设置重新勾选。单个勾选取消最后一个的防零保护不套到这里（那条路另有处理）。
    */
   const invertAll = (preset: AcpSelectionPreset): void => {
     if (busy !== null || preset.models.length === 0) return
     const checked = checkedIdsOf(preset)
     const inverted = preset.models.map(model => model.id).filter(id => !checked.has(id))
-    const finalIds = inverted.length === 0 ? preset.models.map(model => model.id) : inverted
-    persist(preset, finalIds)
+    persist(preset, inverted)
   }
 
   return (

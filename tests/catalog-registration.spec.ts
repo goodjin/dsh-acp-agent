@@ -179,10 +179,12 @@ describe('正向白名单：modelsFor 按勾选过滤', () => {
     expect(models.map(m => m.id)).toEqual(['grok-4.7'])
   })
 
-  it('空数组（一个都不勾）→ 当作没勾过，全在，防零模型', async () => {
+  it('空数组（显式空名单）→ 空清单：该 preset 不展示任何模型', async () => {
+    // 反选清空 = 显式空名单。防零保护在客户端（单勾取消最后一个时不发空），
+    // 白名单语义如实反映空名单：宿主隐藏空 group。
     setCurrentSelection('acp-grok', [])
     const adapter = catalogAdapter(CONFIG, deps)
     const models = await adapter.listModels(providerRoute('acp-grok'))
-    expect(models.map(m => m.id)).toEqual(['grok-4.7', 'grok-4.7-fast'])
+    expect(models.map(m => m.id)).toEqual([])
   })
 })

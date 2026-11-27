@@ -201,25 +201,23 @@ export function registerSelectionRoute(ctx: SelectionContext, deps: SelectionRou
               respondJson(res, notOurs(preset))
               return
             }
-            // 回到默认那一份（全在）= 删掉落盘文件。两条路都触发它，和 UI
-            // 对齐：无 ids 字段（restore-default），或 ids 是空数组（用户把
-            // 最后一个模型也取消勾选，UI 本就发 undefined，但路由层也防御性
-            // 把空数组当「清空」——applySelection([]) 与 applySelection(undefined)
-            // 行为虽一致，落盘语义却不同：写 [] 是「用户勾了零个」的留痕，
-            // 删文件是「从没勾过」的默认态，后者才是诚实的「回到默认」）。
+            // 两种「空」语义不同，对齐客户端：
+            // - ids 缺/undefined（restore-default）= 删掉落盘文件 = 回到默认
+            //   那一份（全在，升级默认）；
+            // - ids 是显式 []（用户反选清空，客户端发 [] 而非 undefined）= 写
+            //   空名单 = 该 preset 一个模型都不展示（宿主隐藏空 group）。这是
+            //   用户的合法选择，别当成「没设过」回退全显。
             const ids = body['ids']
-            const clean = ids === undefined
-              ? []
-              : (Array.isArray(ids)
-                  ? ids.filter((id): id is string => typeof id === 'string' && id !== '')
-                  : [])
-            if (clean.length === 0) {
+            if (ids === undefined) {
               await persist.clear(preset)
               respondJson(res, { ok: true, scope: preset })
-            } else {
-              await persist.write(preset, clean)
-              respondJson(res, { ok: true, scope: preset, selected: clean })
+              return
             }
+            const clean = Array.isArray(ids)
+              ? ids.filter((id): id is string => typeof id === 'string' && id !== '')
+              : []
+            await persist.write(preset, clean)
+            respondJson(res, { ok: true, scope: preset, selected: clean })
           } catch (error) {
             respondJson(res, { ok: false, error: error instanceof Error ? error.message : String(error) })
           }
