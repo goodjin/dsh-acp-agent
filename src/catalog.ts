@@ -18,7 +18,7 @@ import type { GlmStreamChunk } from './zcode/index.ts'
 import type { PresetConfig } from './registry.ts'
 import { isModelBackedAgent } from './model-plugins.ts'
 import { baseIdOf } from './model-selection.ts'
-import { applySelection, currentSelection } from './selection.ts'
+import { currentSelection } from './selection.ts'
 import { GatewayChunkQueue } from './gateway.ts'
 import type { GatewayChunk, GatewaySink } from './gateway.ts'
 
@@ -375,7 +375,17 @@ export function catalogAdapter(config: PresetConfig, deps: CatalogDeps): Catalog
     // （acp-codex / acp-grok…），与 cordis.patch.yml 里的预设行、以及落盘的
     // ${DSH_HOME}/<presetId>/selection.json 一一对应。没勾过（undefined）原样
     // 返回——默认全在，升级不破坏现状。勾过 → 只留勾中的那几个，未勾的完全不出现。
-    return applySelection(base, currentSelection(presetId))
+    //
+    // 过滤认 base id：codex 这类 agent 把 effort 编进 id（`gpt-6.1-sol[low]`…
+    // 五个），而白名单存的是塌缩后的 base id（`gpt-6.1-sol`）。直接按原 id 过滤
+    // 会一个都匹配不上（`[low]` ≠ base），codex 白名单一生效就全空。按
+    // `baseIdOf(model.id)` 过滤，五个 effort 变体都放行，随后 collapseEffortModels
+    // （listModels 里）合成一条 + 把 effort 当独立轴。effort 不掺进白名单。
+    const selection = currentSelection(presetId)
+    if (selection === undefined) return base
+    if (selection.length === 0) return []
+    const wanted = new Set(selection)
+    return base.filter(model => wanted.has(baseIdOf(model.id)))
   }
   const adapter: CatalogAdapterLike = {
     providerInfo: (provider: string) => {

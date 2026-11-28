@@ -49,6 +49,13 @@ describe('applySelection 语义（正向白名单）', () => {
   it('勾了不存在的 id → 只留真有的', () => {
     expect(applySelection(models, ['a', 'zzz'])).toEqual([{ id: 'a' }])
   })
+  it('旧「base[effort]」名单按 base id 归一，不误伤（迁移保护）', () => {
+    const efforted = [{ id: 'gpt-6.1-sol[low]' }, { id: 'gpt-6.1-sol[high]' }]
+    // 历史落盘存的是 collapse 前的 base[effort] 形态；归一后整组 base 命中。
+    expect(applySelection(efforted, ['gpt-6.1-sol[low]'])).toEqual(efforted)
+    // 同时新存的 base id 也照常命中。
+    expect(applySelection(efforted, ['gpt-6.1-sol'])).toEqual(efforted)
+  })
 })
 
 describe('读写与内存快照', () => {
@@ -267,8 +274,10 @@ describe('selection-route', () => {
     expect(reply['ok']).toBe(true)
     const presets = reply['presets'] as { preset: string; models: { id: string }[] }[]
     // 注册表里有的 preset 出非空清单；没注册的（acp-claude 等）出空——诚实缺失。
+    // 清单按 base id 塌缩：codex 声明的两个 `base[effort]` 变体合成一行 `gpt-6.1-sol`，
+    // 不把推理强度当独立模型列（修复「清单数量翻倍」）。
     expect(presets.find(p => p.preset === 'acp-codex')?.models.map(m => m.id))
-      .toEqual(['gpt-6.1-sol[low]', 'gpt-6.1-sol[high]'])
+      .toEqual(['gpt-6.1-sol'])
     expect(presets.find(p => p.preset === 'acp-grok')?.models.map(m => m.id))
       .toEqual(['grok-4.7'])
     expect(presets.find(p => p.preset === 'acp-claude')?.models).toEqual([])

@@ -22,6 +22,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { clearSelection, currentSelection, writeSelection } from './selection.ts'
 import { ACP_SELECTION_SCOPES, isAcpSelectionScope } from './selection.ts'
 import { modelsOfPreset, presetConfigOf } from './catalog-registration.ts'
+import { collapseEffortModels } from './catalog.ts'
 import { dialectForAgent } from './dialect-registry.ts'
 import type { PresetConfig } from './registry.ts'
 
@@ -146,7 +147,13 @@ export function registerSelectionRoute(ctx: SelectionContext, deps: SelectionRou
     // six empty subsections). The dialect table is module-level, so the route
     // reaches it the same way the factory does.
     const preset = config.presets[presetId]
-    return modelsOfPreset(config, { dialectFor: () => dialectForAgent(preset?.agent) }, presetId)
+    const raw = modelsOfPreset(config, { dialectFor: () => dialectForAgent(preset?.agent) }, presetId)
+    // Collapse `base[effort]` variants into one base entry so the selection UI
+    // lists each model once. The wire list genuinely carries those ids (codex
+    // publishes one per effort), but the picker must show a base id, not every
+    // strength — collapsing first keeps the whitelist base-id-keyed too, so a
+    // stored `base[effort]` id still matches after {@link normalizeSelectionIds}.
+    return collapseEffortModels(raw).map(model => ({ id: model.baseId, name: model.displayName }))
   })
   const selectionOf = deps.selectionOf ?? currentSelection
   const persist = deps.persist ?? { write: writeSelection, clear: clearSelection }
