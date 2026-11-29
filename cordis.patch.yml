@@ -93,6 +93,20 @@
     # 同款准入（connection.admit）、同款 200+JSON 信封。
     - id: acp-agent-selection
       name: '@goodjin2/dsh-acp-agent/selection'
+    # 屏蔽提供方与模型（只针对走 API key 的提供方）。这一行把宿主 llm 的四个方法
+    # 包起来：listProviders / listConfigurableProviders / listModels 让被屏蔽的
+    # 提供方和模型从目录里消失（输入框座位、/model 弹窗、子代理模型、设置卡片都
+    # 由它们派生），prepareCall 是每步必经的门禁——只有它能真拒绝（宿主 prompt
+    # 不校验模型，listModels 的注释也写明目录不约束路由）。
+    # 名单在 ${DSH_HOME}/model-block/blocked.json；包没装上或文件读不出来，面板
+    # 会红条点名原因，不会假装生效。
+    - id: acp-agent-model-block
+      name: '@goodjin2/dsh-acp-agent/model-block'
+    # 设置段「屏蔽提供方与模型」的读写路由（GET 未过滤清单 + 名单 + 生效自检，
+    # POST 增量改名单）。GET 读的是未过滤的原始方法：被屏蔽的项必须照样列出来，
+    # 否则只能一键恢复。与 ACP 勾选路由（/acp-agent/selection）是两套机制。
+    - id: acp-agent-model-block-route
+      name: '@goodjin2/dsh-acp-agent/model-block-route'
     - id: acp-codex
       name: '@deepseek-ai/dsh-agent-preset'
       config:

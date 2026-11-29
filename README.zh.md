@@ -99,6 +99,35 @@ acp-agent health: 12/13 行已挂载；未挂载 1 行 — acp-agent-minimaxi-qu
 上面这条自报行，以及 `tests/entry-loadability.spec.ts`——它用真 `node`（不经转译）把每个
 宿主入口载入一遍，载不进来就不许合。
 
+## 屏蔽提供方与模型（只管走 API key 的那部分）
+
+设置 → **屏蔽提供方与模型**（`acp-agent-model-block`，排在「acp-agent」段之后）。它列的是
+宿主能用 API key 路由的提供方——pi-ai 那一套，加上 DeepSeek 自己的 key 提供方——别的都不列：
+ACP / Codex / WorkBuddy / Qoder 那些行注册的是适配器、从不进可配置提供方目录，所以不在这里，
+仍归各自的设置段管。账号登录那条（`deepseek-account`）也不列：它没有 key 可屏蔽，铁不铁由
+「退出登录」决定。
+
+屏蔽同时做两件事，只有两件事都成立才算数：
+
+* **看不见**。宿主包了 `llm.listProviders`、`llm.listConfigurableProviders` 与
+  `llm.listModels`，被屏蔽的提供方或模型从输入框模型入口、`/model` 弹窗、角色/子代理模型
+  选择、设置 → 模型的提供方卡片里一起消失。
+* **发不出去**。DSH 发送时不校验模型（`requireModel` 只有 `selectModel` 会调），光靠过滤
+  照样能发；所以宿主还包了 `llm.prepareCall`（每步必经那一点），在那里拒掉，文案是
+  `Blocked on this machine: … Settings → Hide providers and models`。这一轮以它结束，旁边跟
+  一个 `UNKNOWN` 小标签（turn/end 是数据、不带界面语言，所以文案中英并列，两句话都给出
+  恢复路径）。
+
+名单在宿主上：`${DSH_HOME}/model-block/blocked.json`（原子写），换浏览器也不会丢。勾选当场
+生效：目录快照立刻重发，`prepareCall` 下一步就读新名单。名单文件读不出来时降级为**什么都不
+屏蔽**——绝不是空清单——面板顶部红条说明原因。包装没装上或被人替换（`missing:<method>`、
+`overridden:<method>`）同样红条点名，不假装生效。
+
+恢复：取消勾选、面板上点「全部恢复」，或者直接删掉那个文件——都不需要重启。屏蔽整个提供方
+不会清掉它下面逐模型的条目，所以解除提供方之后，之前逐个屏蔽的模型照旧生效。提供方没被屏蔽
+时单独屏蔽的模型，仍会作为「配置行」出现在设置 → 模型的卡片里（那份清单来自配置层，不是模型
+目录）；屏蔽效果体现在选择器、子代理工具与发送门禁上。
+
 ## 要求
 
 - DSH ≥ 0.2.1-rc.2

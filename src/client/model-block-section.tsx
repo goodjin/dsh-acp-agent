@@ -1,0 +1,558 @@
+/**
+ * The settings section where the user hides API-key providers and individual
+ * models on this machine.
+ *
+ * What "hidden" buys, and why there are two levels: a hidden provider vanishes
+ * from the model pickers (composer seat, `/model` popup, role/subagent model
+ * pickers, Settings → Models cards) *and* is refused on the send path — the host
+ * half wraps `llm.prepareCall` for exactly that. A model hidden on its own
+ * disappears from the same four places and is refused the same way.
+ *
+ * Only key-backed providers are listed: the host's configurable-provider
+ * directory minus the account-login entry. ACP / Codex / WorkBuddy / Qoder rows
+ * register adapters and never appear in that directory, so they cannot be
+ * hidden here — their own settings sections stay in charge of them.
+ *
+ * The list lives on the host (`/acp-agent/model-block`); this section holds no
+ * local cache, so the choice survives a browser switch. Every toggle POSTs
+ * immediately (then re-publishes the model catalog snapshot and re-reads the
+ * host), and the host's own self-check decides what the status bar says: a wrap
+ * that is not in place, or a list file that cannot be read, must never look
+ * like "it works".
+ */
+
+import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { fallbackT } from './locales.ts'
+import styles from './model-block.module.css'
+
+/** Shared identity of the settings rail row and the body it mounts. */
+export const MODEL_BLOCK_PANEL_ID = 'acp-agent-model-block'
+/** Below the hosts section (100) and the ACP selection section (110). */
+export const MODEL_BLOCK_PANEL_ORDER = 120
+
+/**
+ * 宿主屏蔽名单路由的 exact 路径（与 model-block-route.ts 的
+ * MODEL_BLOCK_ROUTE_PATH 一致）。在这里重声明而不 import 宿主模块：浏览器半边
+ * 不能拖进 `node:http` 之类的宿主依赖。
+ */
+export const MODEL_BLOCK_ROUTE_PATH = '/acp-agent/model-block'
+
+/** A provider's model list is folded away past this many rows. */
+export const MODEL_BLOCK_COLLAPSE_AT = 20
+
+/** The `t` seat: either the framework-synthesized one or our fallback dictionary. */
+export type ModelBlockT = (key: string, params?: Record<string, string | number>) => string
+
+/** One provider row. */
+export type ModelBlockProvider = {
+  readonly id: string
+  readonly name: string
+  readonly models: readonly { readonly id: string; readonly name: string }[]
+}
+
+/** One hidden route. */
+export type ModelBlockRoute = { readonly provider: string; readonly model: string }
+
+/** The hidden list as the host reports it. */
+export type ModelBlockBlocked = {
+  readonly providers: readonly string[]
+  readonly models: readonly ModelBlockRoute[]
+}
+
+/** The host's self-check. */
+export type ModelBlockHostStatus = {
+  readonly installed: boolean
+  readonly methods: Readonly<Record<string, string>>
+  readonly file: { readonly path: string; readonly state: string; readonly error?: string }
+  readonly snapshotAt: number
+  readonly reasons: readonly string[]
+}
+
+/** The section's whole state. */
+export type ModelBlockSnapshot = {
+  readonly status: 'idle' | 'loading' | 'ready' | 'error'
+  readonly providers: readonly ModelBlockProvider[]
+  readonly blocked: ModelBlockBlocked
+  readonly hostStatus: ModelBlockHostStatus | null
+  /** Why the read failed (`read-failed`, `bad-reply`, `no-reader`). */
+  readonly error: string | null
+}
+
+/** What the section reads from the page wiring, without the framework shares. */
+export type ModelBlockBusinessProps = {
+  /** 读一次 `/acp-agent/model-block`（GET）：未过滤清单 + 名单 + 生效自检。 */
+  readonly readBlock?: () => Promise<unknown>
+  /** POST 一个动作（`set-provider` / `set-model` / `reset` / `reload`）。 */
+  readonly saveBlock?: (payload: Record<string, unknown>) => Promise<unknown>
+  /** 勾选落盘成功后让输入框的模型选择器失效重载。 */
+  readonly refreshGlobalCatalog?: (() => void) | undefined
+}
+
+/** The wiring's face plus the framework's `t` seat. */
+export type ModelBlockPanelProps = { t?: ModelBlockT } & ModelBlockBusinessProps
+
+/** The slot face this section registers through. */
+export type ModelBlockSlotHost = {
+  inject(key: string, callback: () => unknown): unknown
+  register(options: {
+    name: string
+    id?: string
+    order?: number
+    label?: () => string
+    locale?: string
+    inject?: () => unknown
+  }, component: unknown): unknown
+}
+
+/** One line of the status bar. */
+export type ModelBlockStatusLine = {
+  readonly tone: 'error' | 'warn' | 'ok' | 'neutral'
+  readonly key: string
+  readonly params?: Record<string, string | number>
+}
+
+/** An empty list — the state before the first read. */
+export function emptyBlocked(): ModelBlockBlocked {
+  return { providers: [], models: [] }
+}
+
+/**
+ * How many things are hidden, for the toolbar summary.
+ * @param blocked - the hidden list.
+ */
+export function blockedCounts(blocked: ModelBlockBlocked): { providers: number; models: number } {
+  return { providers: blocked.providers.length, models: blocked.models.length }
+}
+
+/**
+ * Parse the host's GET reply (and the POST reply's nested `view`).
+ *
+ * A shape this cannot read becomes an error snapshot rather than a crash: the
+ * panel stays on screen with a retry line, which is the honest report for "the
+ * host half answered something else".
+ * @param raw - the parsed JSON body.
+ * @returns the snapshot, or the reason it could not be read.
+ */
+export function parseBlockReply(raw: unknown): { snapshot: ModelBlockSnapshot } | { error: string } {
+  if (typeof raw !== 'object' || raw === null) return { error: 'bad-reply' }
+  const outer = raw as { ok?: unknown; view?: unknown }
+  if (outer['ok'] !== true) return { error: 'bad-reply' }
+  const body = typeof outer['view'] === 'object' && outer['view'] !== null ? outer['view'] : raw
+  const record = body as { providers?: unknown; blocked?: unknown; status?: unknown }
+  const providers: ModelBlockProvider[] = []
+  if (Array.isArray(record['providers'])) {
+    for (const entry of record['providers']) {
+      if (typeof entry !== 'object' || entry === null) continue
+      const e = entry as { id?: unknown; name?: unknown; models?: unknown }
+      if (typeof e['id'] !== 'string' || e['id'] === '') continue
+      const models: { id: string; name: string }[] = []
+      if (Array.isArray(e['models'])) {
+        for (const model of e['models']) {
+          if (typeof model !== 'object' || model === null) continue
+          const m = model as { id?: unknown; name?: unknown }
+          if (typeof m['id'] !== 'string' || m['id'] === '') continue
+          models.push({ id: m['id'], name: typeof m['name'] === 'string' && m['name'] !== '' ? m['name'] : m['id'] })
+        }
+      }
+      providers.push({
+        id: e['id'],
+        name: typeof e['name'] === 'string' && e['name'] !== '' ? e['name'] : e['id'],
+        models,
+      })
+    }
+  }
+  const blocked = parseBlocked(record['blocked'])
+  return {
+    snapshot: {
+      status: 'ready',
+      providers,
+      blocked,
+      hostStatus: parseHostStatus(record['status']),
+      error: null,
+    },
+  }
+}
+
+function parseBlocked(raw: unknown): ModelBlockBlocked {
+  if (typeof raw !== 'object' || raw === null) return emptyBlocked()
+  const record = raw as { providers?: unknown; models?: unknown }
+  const providers = Array.isArray(record.providers)
+    ? (record.providers as unknown[]).filter((id): id is string => typeof id === 'string' && id !== '')
+    : []
+  const models: ModelBlockRoute[] = []
+  if (Array.isArray(record.models)) {
+    for (const entry of record.models) {
+      if (typeof entry !== 'object' || entry === null) continue
+      const e = entry as { provider?: unknown; model?: unknown }
+      if (typeof e.provider !== 'string' || e.provider === '') continue
+      if (typeof e.model !== 'string' || e.model === '') continue
+      models.push({ provider: e.provider, model: e.model })
+    }
+  }
+  return { providers, models }
+}
+
+function parseHostStatus(raw: unknown): ModelBlockHostStatus | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const record = raw as { installed?: unknown; methods?: unknown; file?: unknown; snapshotAt?: unknown; reasons?: unknown }
+  const methods: Record<string, string> = {}
+  if (typeof record.methods === 'object' && record.methods !== null) {
+    for (const [name, state] of Object.entries(record.methods as Record<string, unknown>)) {
+      if (typeof state === 'string') methods[name] = state
+    }
+  }
+  const file = typeof record.file === 'object' && record.file !== null
+    ? record.file as { path?: unknown; state?: unknown; error?: unknown }
+    : {}
+  const reasons = Array.isArray(record.reasons)
+    ? (record.reasons as unknown[]).filter((reason): reason is string => typeof reason === 'string')
+    : []
+  return {
+    installed: record.installed === true,
+    methods,
+    file: {
+      path: typeof file.path === 'string' ? file.path : '',
+      state: typeof file.state === 'string' ? file.state : 'missing',
+      ...(typeof file.error === 'string' && file.error !== '' ? { error: file.error } : {}),
+    },
+    snapshotAt: typeof record.snapshotAt === 'number' ? record.snapshotAt : 0,
+    reasons,
+  }
+}
+
+/**
+ * The status bar's lines, derived from the host's self-check.
+ *
+ * Three separate failures, each named: a method the host no longer has, a
+ * method somebody else replaced, and a list file that could not be read. None of
+ * them may be reported as "works" — that is the whole reason this bar exists.
+ * @param hostStatus - the host's self-check, when there was one.
+ * @param readError - why the read itself failed, when it did.
+ * @param blocked - the hidden list, for the positive line's counts.
+ */
+export function statusLines(
+  hostStatus: ModelBlockHostStatus | null,
+  readError: string | null,
+  blocked: ModelBlockBlocked = emptyBlocked(),
+): ModelBlockStatusLine[] {
+  if (readError !== null) return [{ tone: 'error', key: 'acpVisibility.effective.hostSilent' }]
+  if (hostStatus === null) return [{ tone: 'error', key: 'acpVisibility.effective.hostSilent' }]
+  const lines: ModelBlockStatusLine[] = []
+  for (const [method, state] of Object.entries(hostStatus.methods)) {
+    if (state === 'missing') lines.push({ tone: 'error', key: 'acpVisibility.effective.missing', params: { method } })
+    if (state === 'overridden') lines.push({ tone: 'error', key: 'acpVisibility.effective.overridden', params: { method } })
+  }
+  // Everything wrapped but the host does not call it installed (an older host
+  // that reports differently): never read that as "in force".
+  if (!hostStatus.installed && lines.length === 0) {
+    lines.push({ tone: 'error', key: 'acpVisibility.effective.missing', params: { method: 'llm.prepareCall' } })
+  }
+  if (hostStatus.file.state === 'corrupt') {
+    lines.push({
+      tone: 'error',
+      key: 'acpVisibility.effective.fileCorrupt',
+      params: { detail: hostStatus.file.error ?? hostStatus.file.path },
+    })
+  } else if (hostStatus.file.state === 'partial') {
+    lines.push({
+      tone: 'warn',
+      key: 'acpVisibility.effective.filePartial',
+      params: { detail: hostStatus.file.error ?? '' },
+    })
+  }
+  if (lines.length > 0) return lines
+  const counts = blockedCounts(blocked)
+  if (counts.providers === 0 && counts.models === 0) {
+    return [{ tone: 'neutral', key: 'acpVisibility.effective.idle' }]
+  }
+  return [{
+    tone: 'ok',
+    key: 'acpVisibility.effective.ok',
+    params: { providers: counts.providers, models: counts.models, at: formatSnapshotAt(hostStatus.snapshotAt) },
+  }]
+}
+
+/**
+ * Whether a provider's model checkboxes are usable: a hidden provider greys
+ * them out (the existing hint says why), and the per-model choices stay stored
+ * untouched underneath.
+ * @param blocked - the hidden list.
+ * @param provider - the provider row.
+ */
+export function modelsDisabled(blocked: ModelBlockBlocked, provider: string): boolean {
+  return blocked.providers.includes(provider)
+}
+
+/**
+ * A model is shown checked when its own entry is there.
+ * @param blocked - the hidden list.
+ * @param provider - the provider route.
+ * @param model - the exact model id.
+ */
+export function isModelBlocked(blocked: ModelBlockBlocked, provider: string, model: string): boolean {
+  return blocked.models.some(entry => entry.provider === provider && entry.model === model)
+}
+
+/** The POST body for a provider toggle. */
+export function providerPayload(provider: string, blocked: boolean): Record<string, unknown> {
+  return { action: 'set-provider', provider, blocked }
+}
+
+/** The POST body for a model toggle. */
+export function modelPayload(provider: string, model: string, blocked: boolean): Record<string, unknown> {
+  return { action: 'set-model', provider, model, blocked }
+}
+
+/** Whether this provider's model list should be folded by default. */
+export function shouldCollapse(models: readonly unknown[]): boolean {
+  return models.length > MODEL_BLOCK_COLLAPSE_AT
+}
+
+/**
+ * A short, locale-neutral clock for the snapshot age (`HH:MM`), so the status
+ * line can say when the host last read the list.
+ * @param at - ms since epoch (`0` = never).
+ */
+export function formatSnapshotAt(at: number): string {
+  if (!Number.isFinite(at) || at <= 0) return '—'
+  const date = new Date(at)
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${hours}:${minutes}`
+}
+
+/**
+ * Register the section into the settings dialog.
+ * @param slots - the page's slot registry face.
+ * @param face - what the section reads.
+ * @param label - the rail row's label, re-read per render.
+ */
+export function registerModelBlockSection(
+  slots: ModelBlockSlotHost,
+  face: ModelBlockBusinessProps,
+  label: () => string,
+): void {
+  slots.inject('settings.section', () => slots.register(
+    {
+      name: 'settings.section',
+      id: MODEL_BLOCK_PANEL_ID,
+      order: MODEL_BLOCK_PANEL_ORDER,
+      label,
+      locale: 'acpAgentClient',
+      inject: () => face,
+    },
+    ModelBlockPanel,
+  ))
+}
+
+/**
+ * Render the settings section.
+ * @param props - injected face plus the locale seat.
+ */
+export function ModelBlockPanel(
+  { readBlock, saveBlock, refreshGlobalCatalog, t }: ModelBlockPanelProps,
+): ReactNode {
+  const say: ModelBlockT = t ?? fallbackT
+  const [snap, setSnap] = useState<ModelBlockSnapshot>({
+    status: 'idle',
+    providers: [],
+    blocked: emptyBlocked(),
+    hostStatus: null,
+    error: null,
+  })
+  const [busy, setBusy] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [confirmReset, setConfirmReset] = useState(false)
+
+  const reload = useCallback(async (): Promise<void> => {
+    if (readBlock === undefined) {
+      setSnap({ status: 'error', providers: [], blocked: emptyBlocked(), hostStatus: null, error: 'no-reader' })
+      return
+    }
+    setSnap(current => ({ ...current, status: 'loading', error: null }))
+    try {
+      const parsed = parseBlockReply(await readBlock())
+      if ('error' in parsed) {
+        setSnap({ status: 'error', providers: [], blocked: emptyBlocked(), hostStatus: null, error: parsed.error })
+        return
+      }
+      setSnap(parsed.snapshot)
+    } catch {
+      setSnap({ status: 'error', providers: [], blocked: emptyBlocked(), hostStatus: null, error: 'read-failed' })
+    }
+  }, [readBlock])
+
+  // Every mount asks the host again: providers can be added or removed between
+  // two openings of the settings dialog, and the wrap can have changed.
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  const post = (key: string, payload: Record<string, unknown>): void => {
+    if (busy !== null) return
+    setBusy(key)
+    void (saveBlock?.(payload) ?? Promise.reject(new Error('no-writer')))
+      .then(() => {
+        // The pickers read the global catalog snapshot; without this they keep
+        // the old list until something else re-reads it.
+        refreshGlobalCatalog?.()
+        return reload()
+      })
+      .catch(() => {
+        // No optimistic update: read the host back and let the status bar (or the
+        // retry line) say what actually happened.
+        return reload()
+      })
+      .finally(() => setBusy(null))
+  }
+
+  const lines = statusLines(snap.hostStatus, snap.status === 'error' ? (snap.error ?? 'read-failed') : null, snap.blocked)
+  const counts = blockedCounts(snap.blocked)
+
+  return (
+    <div className={styles.root}>
+      <h2 className={styles.title}>{say('acpVisibility.title')}</h2>
+      <p className={styles.intro}>{say('acpVisibility.intro')}</p>
+      <div className={styles.status}>
+        {lines.map((line, index) => (
+          <p
+            key={`${line.key}-${String(index)}`}
+            role={line.tone === 'error' ? 'alert' : 'status'}
+            className={`${styles.line} ${lineClass(line.tone)}`}
+          >
+            {say(line.key, line.params)}
+          </p>
+        ))}
+      </div>
+      <div className={styles.toolbar}>
+        <span className={styles.summary}>
+          {counts.providers === 0 && counts.models === 0
+            ? say('acpVisibility.summaryNone')
+            : say('acpVisibility.summary', { agents: counts.providers, models: counts.models })}
+        </span>
+        <button
+          type="button"
+          className={styles.action}
+          disabled={snap.status === 'loading' || busy !== null}
+          onClick={() => { void reload() }}
+        >{say('acpVisibility.reload')}</button>
+        {confirmReset
+          ? (
+            <>
+              <button
+                type="button"
+                className={`${styles.action} ${styles.actionDanger}`}
+                disabled={busy !== null}
+                onClick={() => {
+                  setConfirmReset(false)
+                  post('reset', { action: 'reset' })
+                }}
+              >{say('acpVisibility.effective.resetConfirm')}</button>
+              <button
+                type="button"
+                className={styles.action}
+                disabled={busy !== null}
+                onClick={() => setConfirmReset(false)}
+              >{say('acpVisibility.effective.cancel')}</button>
+            </>
+          )
+          : (
+            <button
+              type="button"
+              className={styles.action}
+              disabled={snap.status !== 'ready' || busy !== null || (counts.providers === 0 && counts.models === 0)}
+              onClick={() => setConfirmReset(true)}
+            >{say('acpVisibility.reset')}</button>
+          )}
+      </div>
+      {(snap.status === 'idle' || snap.status === 'loading') && (
+        <p className={styles.state} role="status">{say('acpVisibility.loading')}</p>
+      )}
+      {snap.status === 'ready' && snap.providers.length === 0 && (
+        <p className={styles.state}>{say('acpVisibility.empty')}</p>
+      )}
+      {snap.status === 'ready' && snap.providers.length > 0 && (
+        <div className={styles.providers}>
+          {snap.providers.map(provider => {
+            const providerBlocked = snap.blocked.providers.includes(provider.id)
+            const folded = shouldCollapse(provider.models) && expanded[provider.id] !== true
+            return (
+              <div className={styles.provider} key={provider.id} data-provider={provider.id}>
+                <div className={styles.head}>
+                  <label className={styles.toggle}>
+                    <input
+                      type="checkbox"
+                      checked={providerBlocked}
+                      disabled={busy !== null}
+                      aria-label={say('acpVisibility.agentToggleNamed', { name: provider.name })}
+                      onChange={event => {
+                        post(provider.id, providerPayload(provider.id, event.target.checked))
+                      }}
+                    />
+                    <span className={styles.name}>{provider.name}</span>
+                  </label>
+                  <code className={styles.route}>{provider.id}</code>
+                </div>
+                {provider.models.length === 0
+                  ? <p className={styles.note}>{say('acpVisibility.noModels')}</p>
+                  : (
+                    <>
+                      {folded
+                        ? (
+                          <button
+                            type="button"
+                            className={styles.action}
+                            onClick={() => setExpanded(current => ({ ...current, [provider.id]: true }))}
+                          >{say('acpVisibility.effective.expand', { count: provider.models.length })}</button>
+                        )
+                        : (
+                          <>
+                            <ul className={styles.models} data-disabled={modelsDisabled(snap.blocked, provider.id) || undefined}>
+                              {provider.models.map(model => (
+                                <li key={model.id}>
+                                  <label>
+                                    <input
+                                      type="checkbox"
+                                      checked={isModelBlocked(snap.blocked, provider.id, model.id)}
+                                      disabled={busy !== null || providerBlocked}
+                                      aria-label={say('acpVisibility.modelToggleNamed', { name: model.name })}
+                                      onChange={event => {
+                                        post(`${provider.id}/${model.id}`, modelPayload(provider.id, model.id, event.target.checked))
+                                      }}
+                                    />
+                                    <span>{model.name}</span>
+                                    <code className={styles.modelId}>{model.id}</code>
+                                  </label>
+                                </li>
+                              ))}
+                            </ul>
+                            {shouldCollapse(provider.models) && (
+                              <button
+                                type="button"
+                                className={styles.action}
+                                onClick={() => setExpanded(current => ({ ...current, [provider.id]: false }))}
+                              >{say('acpVisibility.effective.collapse')}</button>
+                            )}
+                          </>
+                        )}
+                      {providerBlocked && (
+                        <p className={styles.note}>{say('acpVisibility.agentHiddenHint')}</p>
+                      )}
+                    </>
+                  )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function lineClass(tone: ModelBlockStatusLine['tone']): string {
+  if (tone === 'error') return styles.lineError ?? ''
+  if (tone === 'warn') return styles.lineWarn ?? ''
+  if (tone === 'ok') return styles.lineOk ?? ''
+  return styles.lineNeutral ?? ''
+}
