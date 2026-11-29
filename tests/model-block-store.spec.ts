@@ -98,6 +98,26 @@ describe('读与降级', () => {
     expect(parsed.file.error).toBeDefined()
   })
 
+  it('空白与重复不算无效条目（不标 partial，也不挤占上限）', () => {
+    const parsed = parseBlockFile(JSON.stringify({
+      version: 1,
+      providers: ['  ', 'openai', 'openai', '', 'other'],
+      models: [
+        { provider: 'openai', model: 'a' },
+        { provider: 'openai', model: 'a' },
+        { provider: 'openai', model: '   ' },
+      ],
+    }), '/x')
+    // 只有「认不出来的条目」才计入丢弃：空白与重复静默跳过。
+    expect(parsed.file.state).toBe('ok')
+    expect(parsed.list.providers).toEqual(['openai', 'other'])
+    expect(parsed.list.models).toEqual([{ provider: 'openai', model: 'a' }])
+    // 真正认不出来的（数字 / 缺字段 / 非对象）照旧计入并标 partial。
+    const bad = parseBlockFile(JSON.stringify({ version: 1, providers: [42], models: ['nope'] }), '/x')
+    expect(bad.file.state).toBe('partial')
+    expect(bad.file.error).toContain('2 invalid entries ignored')
+  })
+
   it('顶层不是对象 / providers 不是数组 → corrupt', () => {
     expect(parseBlockFile('[]', '/x').file.state).toBe('corrupt')
     expect(parseBlockFile('{"providers":"openai"}', '/x').file.state).toBe('corrupt')

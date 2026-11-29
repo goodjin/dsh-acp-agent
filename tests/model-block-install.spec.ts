@@ -6,18 +6,26 @@
  * 包装器；对不上就报 `overridden`，宿主没有就报 `missing`——绝不当成生效。
  */
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   BLOCKED_METHODS,
+  apply,
+  blockSnapshotAt,
   blockStatus,
   clearBlock,
+  currentBlock,
   inspectModelBlock,
   installModelBlock,
+  loadBlock,
+  modelBlockFilePath,
+  readBlockState,
   restoreModelBlock,
   saveBlock,
+  saveBlockUnlocked,
+  withBlockLock,
 } from '../src/model-block.ts'
 
 let dir = ''
@@ -150,3 +158,132 @@ describe('status 组装', () => {
     expect(status.reasons).toContain('file.state=corrupt')
   })
 })
+
+/**
+ * 阻断 1 的回归（审评 record 3348155c）：插件挂载时的首次读名单不能绕过写链。
+ *
+ * 老实现里 `apply` 的 `loadBlock()` 直接读文件并把结果写进模块快照——如果它和
+ * 一条正在进行的勾选事务撞上，快照会被换成「读到的别人的名单」，而事务随后仍按
+ * 自己早就读到的旧名单写回并回 ok。修法：读名单的发布也走同一条链
+ * (`withBlockLock`)，快照只在链内移动。
+ */
+describe('挂载读与写事务交错（阻断 1 回归）', () => {
+  /** 让出几个微任务/宏任务，等链上的任务推进。 */
+  const tick = async (): Promise<void> => { await new Promise(resolve => { setTimeout(resolve, 0) }) }
+
+  const mountCtx = (service: object): unknown => ({
+    inject: (_deps: string[], body: (child: unknown) => void) => body({ llm: service }),
+    effect: (factory: () => unknown) => factory(),
+    logger: { warn: () => {} },
+  })
+
+  it('挂载读排队在写事务之后：事务完成前快照不动，结束后快照与文件一致', async () => {
+    const { service } = fakeLlm()
+    // `apply` 的挂载读用的是 process.env（生产语义）；这里把它指到临时 DSH_HOME。
+    const previousHome = process.env['DSH_HOME']
+    process.env['DSH_HOME'] = dir
+    try {
+      // 文件与快照都是 A（['openai']）。
+      await saveBlock({ version: 1, providers: ['openai'], models: [] }, env())
+      const before = blockSnapshotAt()
+      // 另一进程在我们读完之后改了文件：文件变成 B，而本进程快照仍是 A。
+      await writeFile(
+        modelBlockFilePath(env()),
+        JSON.stringify({ version: 1, providers: ['deepseek-official'], models: [] }),
+        'utf8',
+      )
+      // 一条正在进行的写事务（等价于一次勾选）：先占住链，暂停，再写 C。
+      let release!: () => void
+      const gate = new Promise<void>(resolve => { release = resolve })
+      const inflight = withBlockLock(async () => {
+        await gate
+        await saveBlockUnlocked({ version: 1, providers: ['other'], models: [] }, env())
+      })
+      await tick()
+      // 挂载（重载/重挂）在事务进行中发生：它的首次读必须排在这条链后面。
+      apply(mountCtx(service))
+      // 另一条等价的读（面板「重新读取」/下一次 GET 的读路径）：同样不得抢跑。
+      let readSettled = false
+      const pendingRead = loadBlock(env()).finally(() => { readSettled = true })
+      const race = await Promise.race([
+        pendingRead.then(() => 'read' as const),
+        new Promise<'chain'>(resolve => { setTimeout(() => resolve('chain'), 30) }),
+      ])
+      // 关键断言：链被占着时读不能完成（老实现读文件后立刻发布，这里会拿到 'read'）。
+      expect(race).toBe('chain')
+      expect(readSettled).toBe(false)
+      // 快照仍是 A：没有被「读到的 B」覆盖，时间戳也没动。
+      expect([...currentBlock().providers]).toEqual(['openai'])
+      expect(blockSnapshotAt()).toBe(before)
+      release()
+      await inflight
+      await pendingRead
+      await tick()
+      // 事务写完之后挂载读才发布：快照 = 文件 = C，两边一致。
+      const file = JSON.parse(await readFile(modelBlockFilePath(env()), 'utf8')) as { providers: string[] }
+      expect([...currentBlock().providers]).toEqual(file.providers)
+      expect(file.providers).toEqual(['other'])
+    } finally {
+      if (previousHome === undefined) delete process.env['DSH_HOME']
+      else process.env['DSH_HOME'] = previousHome
+    }
+  })
+
+  it('并发 6 次写 + 3 次挂载式读：最终快照与文件一致，最后一条应答与文件一致', async () => {
+    const { service } = fakeLlm()
+    await clearBlock(env())
+    const models = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6']
+    const writes = models.map(model => withBlockLock(async () => {
+      const { list } = await readBlockState(env())
+      const next = {
+        version: 1 as const,
+        providers: [...list.providers],
+        models: [...list.models, { provider: 'openai', model }],
+      }
+      await saveBlockUnlocked(next, env())
+      return next
+    }))
+    const reads = [loadBlock(env()), loadBlock(env()), loadBlock(env())]
+    const [written] = await Promise.all([Promise.all(writes), Promise.all(reads)])
+    const file = JSON.parse(await readFile(modelBlockFilePath(env()), 'utf8')) as {
+      providers: string[]
+      models: { provider: string; model: string }[]
+    }
+    expect(file.models.map(entry => entry.model).sort()).toEqual([...models].sort())
+    expect(listOfSnapshot()).toEqual({ providers: file.providers, models: file.models })
+    // 每条写事务的应答（它自己写进去的那份）都能在最终文件里找到。
+    for (const reply of written) {
+      for (const entry of reply.models) expect(file.models).toContainEqual(entry)
+    }
+  })
+
+  it('写失败不移动快照（仍是最后一次成功的那份，不是中途读到的）', async () => {
+    const { service } = fakeLlm()
+    await saveBlock({ version: 1, providers: ['openai'], models: [] }, env())
+    const path = modelBlockFilePath(env())
+    // 让写必然失败：目标路径被一个非空目录占住（rename 覆盖目录会 ENOTDIR/EISDIR）。
+    await rm(path, { force: true })
+    await mkdir(path, { recursive: true })
+    await writeFile(join(path, 'occupied'), 'x', 'utf8')
+    const reports: string[] = []
+    installModelBlock(service, message => reports.push(message))
+    await expect(
+      withBlockLock(async () => {
+        await readBlockState(env())
+        await saveBlockUnlocked({ version: 1, providers: ['other'], models: [] }, env())
+      }),
+    ).rejects.toThrow()
+    // 快照还是最后一次成功写进去的 A：既没有被失败写入「换掉」，也没有停在中途读到的空名单。
+    expect([...currentBlock().providers]).toEqual(['openai'])
+  })
+})
+
+/** 快照转成文件形状（与 listOf 一致），给「快照 = 文件」的断言用。 */
+function listOfSnapshot(): { providers: string[]; models: { provider: string; model: string }[] } {
+  const snapshot = currentBlock()
+  const models: { provider: string; model: string }[] = []
+  for (const provider of [...snapshot.models.keys()].sort()) {
+    for (const model of [...(snapshot.models.get(provider) ?? [])].sort()) models.push({ provider, model })
+  }
+  return { providers: [...snapshot.providers].sort(), models }
+}

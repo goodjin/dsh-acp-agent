@@ -118,7 +118,7 @@ export const zh: Record<ClientLocaleKey, string> = {
   'acpSelection.custom': '当前用的是你自己勾选的那一份。',
   'acpVisibility.label': '提供方与模型',
   'acpVisibility.title': '屏蔽提供方与模型',
-  'acpVisibility.intro': '被屏蔽的提供方不会出现在模型选择里（输入框的模型入口与 /model 弹窗）；提供方未被屏蔽时，也可以只屏蔽它下面的个别模型。屏蔽只作用于选择列表：官方设置里的「模型」照旧列出全部、密钥不受影响，随时可以恢复。选择保存在这台机器上，换浏览器不会丢。',
+  'acpVisibility.intro': '被屏蔽的提供方与模型不会出现在模型选择里（输入框的模型入口、/model 弹窗、角色与子代理的模型选择）；整块屏蔽一个提供方时，设置 → 模型的提供方卡片也会消失，只屏蔽个别模型时那张卡片仍会列出那一行。屏蔽不只是藏起来：绕过选择器直接发送也会被拒绝。密钥与登录不受影响，恢复不会重新要密钥；选择保存在这台机器上，换浏览器不会丢，在面板里解除当即可用。',
   'acpVisibility.summary': '已屏蔽 {agents} 个提供方、{models} 个模型。',
   'acpVisibility.summaryNone': '当前没有屏蔽任何提供方或模型。',
   'acpVisibility.reset': '全部恢复',
@@ -228,7 +228,7 @@ export const en: Record<ClientLocaleKey, string> = {
   'acpSelection.custom': 'Currently using your own selection.',
   'acpVisibility.label': 'Providers & models',
   'acpVisibility.title': 'Hide providers and models',
-  'acpVisibility.intro': 'A hidden provider disappears from the model pickers (the composer model menu and the /model popup); while a provider stays listed, individual models can be hidden too. Hiding only affects the pickers: the official Models settings keep listing everything and no key is touched, so restoring never asks for a key again. This choice is stored on this machine and survives a browser switch.',
+  'acpVisibility.intro': 'Hidden providers and models do not appear in the model pickers (the composer model menu, the /model popup, the role and subagent model pickers); hiding a whole provider also removes its card from Settings → Models, while a hidden single model stays listed on that card. Hiding is more than a menu change: sending a hidden route by any other means is refused too. No key or login is touched, so restoring never asks for a key again; the choice is stored on this machine, survives a browser switch, and clearing it in this panel takes effect at once.',
   'acpVisibility.summary': 'Hidden providers: {agents}; hidden models: {models}.',
   'acpVisibility.summaryNone': 'No providers or models are hidden.',
   'acpVisibility.reset': 'Restore all',
@@ -290,6 +290,7 @@ export const en: Record<ClientLocaleKey, string> = {
  */
 export const ja: Record<ClientLocaleKey, string> = {
   ...en,
+  'acpVisibility.intro': '非表示にしたプロバイダーとモデルはモデル選択（入力欄のモデルメニュー、/model ポップアップ、ロールとサブエージェントのモデル選択）に現れません。プロバイダーごと非表示にすると設定 → モデルのカードも消え、個別モデルだけを非表示にした場合はそのカードにその行が残ります。非表示はメニューだけの話ではありません。選択肢を迂回して送信しても拒否されます。キーとログインは触らず、復元でキーを再要求することもありません。選択はこのマシンに保存され、ブラウザーを変えても残り、このパネルで解除するとすぐに効きます。',
   'acpVisibility.refresh.button': 'モデルリストを更新',
   'acpVisibility.refresh.named': '{name} のモデルリストを更新',
   'acpVisibility.refresh.refreshing': 'モデルリストを更新中…',
@@ -324,6 +325,7 @@ export const ja: Record<ClientLocaleKey, string> = {
 
 export const es: Record<ClientLocaleKey, string> = {
   ...en,
+  'acpVisibility.intro': 'Los proveedores y modelos ocultos no aparecen en los selectores de modelo (el menú del compositor, la ventana /model, los selectores de rol y de subagente); ocultar un proveedor entero también quita su tarjeta de Ajustes → Modelos, mientras que un modelo oculto suelto sigue listado en esa tarjeta. Ocultar no es solo un cambio de menú: enviar una ruta oculta por cualquier otra vía también se rechaza. No se toca ninguna clave ni sesión, así que restaurar nunca vuelve a pedir una clave; la elección se guarda en esta máquina, sobrevive a un cambio de navegador y quitarla en este panel surte efecto de inmediato.',
   'acpVisibility.refresh.button': 'Actualizar lista de modelos',
   'acpVisibility.refresh.named': 'Actualizar la lista de modelos de {name}',
   'acpVisibility.refresh.refreshing': 'Actualizando la lista de modelos…',
@@ -358,6 +360,7 @@ export const es: Record<ClientLocaleKey, string> = {
 
 export const fr: Record<ClientLocaleKey, string> = {
   ...en,
+  'acpVisibility.intro': 'Les fournisseurs et modèles masqués n\'apparaissent pas dans les sélecteurs de modèle (menu du compositeur, fenêtre /model, sélecteurs de rôle et de sous-agent) ; masquer un fournisseur entier retire aussi sa carte de Réglages → Modèles, alors qu\'un modèle masqué isolé reste listé sur cette carte. Le masquage ne se limite pas au menu : envoyer une route masquée par un autre chemin est refusé aussi. Aucune clé ni session n\'est touchée, donc restaurer ne redemande jamais de clé ; le choix est stocké sur cette machine, survit à un changement de navigateur et le retirer dans ce panneau prend effet aussitôt.',
   'acpVisibility.refresh.button': 'Actualiser la liste des modèles',
   'acpVisibility.refresh.named': 'Actualiser la liste des modèles de {name}',
   'acpVisibility.refresh.refreshing': 'Actualisation de la liste des modèles…',
@@ -392,6 +395,7 @@ export const fr: Record<ClientLocaleKey, string> = {
 
 export const de: Record<ClientLocaleKey, string> = {
   ...en,
+  'acpVisibility.intro': 'Ausgeblendete Anbieter und Modelle erscheinen nicht in den Modellauswahlen (Modellmenü im Eingabefeld, /model-Popup, Rollen- und Subagenten-Auswahl); wird ein ganzer Anbieter ausgeblendet, verschwindet auch seine Karte unter Einstellungen → Modelle, ein einzelnes ausgeblendetes Modell bleibt dort aber gelistet. Ausblenden ist mehr als ein Menüeffekt: Auch wer eine ausgeblendete Route auf anderem Weg sendet, wird abgelehnt. Schlüssel und Anmeldungen bleiben unberührt, Wiederherstellen fragt nie wieder nach einem Schlüssel; die Wahl liegt auf dieser Maschine, übersteht einen Browserwechsel und wirkt beim Aufheben in diesem Panel sofort.',
   'acpVisibility.refresh.button': 'Modelliste aktualisieren',
   'acpVisibility.refresh.named': 'Modelliste von {name} aktualisieren',
   'acpVisibility.refresh.refreshing': 'Modelliste wird aktualisiert…',
@@ -426,6 +430,7 @@ export const de: Record<ClientLocaleKey, string> = {
 
 export const ru: Record<ClientLocaleKey, string> = {
   ...en,
+  'acpVisibility.intro': 'Скрытые поставщики и модели не появляются в выборе моделей (меню модели в поле ввода, всплывающее окно /model, выбор роли и субагента); скрытие поставщика целиком убирает и его карточку в Настройки → Модели, а скрытая отдельная модель остаётся строкой на этой карточке. Скрытие — не только про меню: отправка скрытого маршрута любым другим способом тоже отклоняется. Ключи и входы не затрагиваются, поэтому восстановление никогда не попросит ключ снова; выбор хранится на этой машине, переживает смену браузера, а снятие в этой панели действует сразу.',
   'acpVisibility.refresh.button': 'Обновить список моделей',
   'acpVisibility.refresh.named': 'Обновить список моделей {name}',
   'acpVisibility.refresh.refreshing': 'Обновление списка моделей…',
@@ -460,6 +465,7 @@ export const ru: Record<ClientLocaleKey, string> = {
 
 export const pt: Record<ClientLocaleKey, string> = {
   ...en,
+  'acpVisibility.intro': 'Provedores e modelos ocultos não aparecem nos seletores de modelo (menu do compositor, janela /model, seletores de papel e de subagente); ocultar um provedor inteiro também remove o cartão dele em Configurações → Modelos, enquanto um modelo oculto isolado continua listado nesse cartão. Ocultar não é só uma mudança de menu: enviar uma rota oculta por qualquer outro caminho também é recusado. Nenhuma chave ou login é tocado, então restaurar nunca pede uma chave de novo; a escolha fica nesta máquina, sobrevive a uma troca de navegador e desfazê-la neste painel vale na hora.',
   'acpVisibility.refresh.button': 'Atualizar lista de modelos',
   'acpVisibility.refresh.named': 'Atualizar a lista de modelos de {name}',
   'acpVisibility.refresh.refreshing': 'Atualizando a lista de modelos…',

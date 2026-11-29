@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MODEL_BLOCK_ROUTE_PATH, registerModelBlockRoute } from '../src/model-block-route.ts'
-import { modelBlockFilePath } from '../src/model-block.ts'
+import { currentBlock, modelBlockFilePath } from '../src/model-block.ts'
 
 let dir = ''
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'wb-mbroute-')) })
@@ -226,6 +226,22 @@ describe('POST', () => {
     expect(reply.json?.['code']).toBe('bad-request')
     reply = await call(handler, 'POST', { action: 'set-provider', provider: 'openai', blocked: 'yes' })
     expect(reply.json?.['code']).toBe('bad-request')
+  })
+
+  it('写失败：应答 write-failed，快照保持上一次成功的那份（不停在中途读到的名单）', async () => {
+    const handler = mount()
+    await call(handler, 'POST', { action: 'set-provider', provider: 'openai', blocked: true })
+    expect([...currentBlock().providers]).toEqual(['openai'])
+    // 让接下来的写必然失败：把目标路径换成非空目录（rename 覆盖目录会 ENOTDIR/EISDIR）。
+    const path = modelBlockFilePath(env())
+    await rm(path, { force: true })
+    await mkdir(path, { recursive: true })
+    await writeFile(join(path, 'occupied'), 'x', 'utf8')
+    const reply = await call(handler, 'POST', { action: 'set-provider', provider: 'deepseek-official', blocked: true })
+    expect(reply.json?.['ok']).toBe(false)
+    expect(reply.json?.['code']).toBe('write-failed')
+    // 快照没有被这次失败的写换掉，也没有停在事务里读到的那份。
+    expect([...currentBlock().providers]).toEqual(['openai'])
   })
 
   it('超过 64 KiB 的请求体被拒（too-large）', async () => {

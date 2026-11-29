@@ -40,7 +40,7 @@
  * model out of the catalog and takes the composer apart.
  */
 
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -220,25 +220,29 @@ export function parseBlockFile(text: string, path = ''): { list: BlockedList; fi
       file: { path, state: 'corrupt', error: 'models is not a list' },
     }
   }
+  // Only entries this cannot understand count as dropped. A blank line or a
+  // repeated id is not damage — counting them would fill the tally and, with the
+  // caps below, end up dropping good entries that came later (review, suggestion 5).
   let dropped = 0
   const providers: string[] = []
   const seenProviders = new Set<string>()
   for (const entry of (rawProviders ?? []) as unknown[]) {
-    if (typeof entry !== 'string' || entry.trim() === '' || seenProviders.has(entry)) {
+    if (typeof entry !== 'string') {
       dropped += 1
       continue
     }
+    if (entry.trim() === '' || seenProviders.has(entry)) continue
     seenProviders.add(entry)
     providers.push(entry)
   }
   let models: BlockedEntry[] = []
   const seenRoutes = new Set<string>()
   for (const entry of (rawModels ?? []) as unknown[]) {
-    if (!isRecord(entry) || typeof entry['provider'] !== 'string' || entry['provider'].trim() === ''
-      || typeof entry['model'] !== 'string' || entry['model'].trim() === '') {
+    if (!isRecord(entry) || typeof entry['provider'] !== 'string' || typeof entry['model'] !== 'string') {
       dropped += 1
       continue
     }
+    if (entry['provider'].trim() === '' || entry['model'].trim() === '') continue
     const provider = entry['provider']
     const model = entry['model']
     const key = `${provider}\u0000${model}`
@@ -300,18 +304,51 @@ export function blockSnapshotAt(): number {
 }
 
 /**
- * Read the file into the snapshot. A broken file yields an empty snapshot — the
- * degradation is "nothing hidden", so the model lists stay whole.
+ * Read the file **without** touching the snapshot.
+ *
+ * Separated from {@link publishBlock} so a transaction can look at the file and
+ * still leave the filters on the last published list if anything afterwards
+ * fails: a failed write must not change what this process allows to send (the
+ * review's finding 3 — the snapshot used to end up on whatever the read saw,
+ * even though the write was refused).
+ * @param env - the environment that decides the path.
+ * @returns the list as read, and the file's read state.
+ */
+export async function readBlockState(env: NodeJS.ProcessEnv = process.env): Promise<{ list: BlockedList; file: BlockFileState }> {
+  return await readBlockFile(modelBlockFilePath(env))
+}
+
+/**
+ * Make one list the snapshot the wrapped methods filter against.
+ *
+ * The only way the snapshot moves: a successful write, or a read running on the
+ * list's chain ({@link loadBlock}). Publishing outside the chain is what the
+ * review's blocking finding was about — a mount-time read could land after a
+ * write and leave the filters on the pre-write list.
+ * @param list - the list that is now the truth.
+ * @param file - the file state that goes with it.
+ */
+export function publishBlock(list: BlockedList, file: BlockFileState): void {
+  liveSnapshot = snapshotOf(list)
+  liveSnapshotAt = Date.now()
+  liveFile = file
+}
+
+/**
+ * Read the file into the snapshot, on the list's chain.
+ *
+ * A broken file yields an empty snapshot — the degradation is "nothing hidden",
+ * so the model lists stay whole. Chained so this read can never land inside (or
+ * just after) somebody else's read-modify-write transaction.
  * @param env - the environment that decides the path.
  * @returns the file's read state.
  */
 export async function loadBlock(env: NodeJS.ProcessEnv = process.env): Promise<BlockFileState> {
-  const path = modelBlockFilePath(env)
-  const read = await readBlockFile(path)
-  liveSnapshot = snapshotOf(read.list)
-  liveSnapshotAt = Date.now()
-  liveFile = read.file
-  return liveFile
+  return await withBlockLock(async () => {
+    const read = await readBlockState(env)
+    publishBlock(read.list, read.file)
+    return liveFile
+  })
 }
 
 /**
@@ -378,15 +415,49 @@ export async function saveBlockUnlocked(list: BlockedList, env: NodeJS.ProcessEn
   try {
     await writeFile(tmp, JSON.stringify(list), { encoding: 'utf8', mode: 0o600 })
     await chmod(tmp, 0o600).catch(() => undefined)
+    // Flushed before the rename: otherwise a crash can leave the directory entry
+    // pointing at content that never reached the disk. The next read would then
+    // fall back to "nothing hidden" — safe, but the user's hiding would be gone
+    // until they open the panel and see the red line.
+    await syncFile(tmp)
     await rename(tmp, path)
+    await syncDir(dirname(path))
   } catch (error) {
     await rm(tmp, { force: true }).catch(() => undefined)
     throw error
   }
-  liveSnapshot = snapshotOf(list)
-  liveSnapshotAt = Date.now()
-  liveFile = { path, state: 'ok' }
+  // Published only now: a failed write above leaves the filters on the previous
+  // list, which is the last state this process knows to be on disk.
+  publishBlock(list, { path, state: 'ok' })
   return liveFile
+}
+
+/** `fsync` one file (its contents must be on disk before the rename counts). */
+async function syncFile(path: string): Promise<void> {
+  const handle = await open(path, 'r')
+  try {
+    await handle.sync()
+  } finally {
+    await handle.close()
+  }
+}
+
+/**
+ * `fsync` a directory so the rename itself is durable. Best effort: opening a
+ * directory for read is not allowed everywhere, and a directory fsync that is
+ * refused does not undo the rename that already happened.
+ */
+async function syncDir(path: string): Promise<void> {
+  try {
+    const handle = await open(path, 'r')
+    try {
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+  } catch {
+    // Not supported here (e.g. Windows); the file itself was already flushed.
+  }
 }
 
 /**
@@ -406,10 +477,10 @@ export async function clearBlock(env: NodeJS.ProcessEnv = process.env): Promise<
  */
 export async function clearBlockUnlocked(env: NodeJS.ProcessEnv = process.env): Promise<BlockFileState> {
   const path = modelBlockFilePath(env)
-  await rm(path, { force: true }).catch(() => undefined)
-  liveSnapshot = emptySnapshot()
-  liveSnapshotAt = Date.now()
-  liveFile = { path, state: 'missing' }
+  // `force` already ignores a missing file; anything else (permissions) is a real
+  // failure and must not clear the snapshot as if it had worked.
+  await rm(path, { force: true })
+  publishBlock({ version: 1, providers: [], models: [] }, { path, state: 'missing' })
   return liveFile
 }
 
@@ -825,6 +896,13 @@ export function apply(ctx: unknown): void {
     const begin = async (): Promise<void> => {
       // The list is read before the wrap goes in: a first filter call must never
       // see a stale snapshot from a previous mount in the same process.
+      //
+      // `loadBlock` reads *and* publishes on the list's chain, so a mount that
+      // lands while a checkbox POST is mid-transaction (a plugin reload can
+      // happen at any moment) waits for it instead of replacing the snapshot the
+      // request is about to write from — the review's blocking finding: the
+      // unchained read here could make an in-flight check merge onto the old list
+      // and still answer ok.
       let state = 'unread'
       try {
         state = (await loadBlock()).state

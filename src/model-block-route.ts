@@ -36,7 +36,9 @@ import {
   installModelBlock,
   listOf,
   loadBlock,
+  publishBlock,
   rawMethod,
+  readBlockState,
   saveBlockUnlocked,
   snapshotOf,
   withBlockLock,
@@ -148,9 +150,10 @@ export function registerModelBlockRoute(ctx: ModelBlockContext, deps: ModelBlock
 
   /** The list has to be fresh and the wrap has to be in place before we answer. */
   const view = async (): Promise<ModelBlockPostReply['view']> => {
-    // Folded into the same chain as the mutations: a read taken while a write is
-    // in flight would otherwise replace the snapshot with the pre-write list.
-    await withBlockLock(() => loadBlock(env))
+    // `loadBlock` publishes on the list's chain itself: a read taken while a
+    // write is in flight queues behind it instead of replacing the snapshot with
+    // the pre-write list.
+    await loadBlock(env)
     ensureWrapped()
     const base = await blockViewOf(service)
     return { providers: base.providers, blocked: base.blocked, status: blockStatus(service) }
@@ -220,16 +223,22 @@ export function registerModelBlockRoute(ctx: ModelBlockContext, deps: ModelBlock
     > => {
       // The truth is the file: re-read inside the transaction so a second host
       // process (desktop + CLI) or a hand edit is merged onto, not overwritten
-      // from a stale snapshot.
-      await loadBlock(env)
-      if (action === 'reload') return { blocked: currentBlocked() }
+      // from a stale snapshot. The read does not publish — the snapshot only
+      // moves when this request's write actually lands, so a refused request
+      // (bad-request / not-ours / write-failed) cannot change what is allowed to
+      // send in the meantime (review, finding 3).
+      const read = await readBlockState(env)
+      if (action === 'reload') {
+        publishBlock(read.list, read.file)
+        return { blocked: currentBlocked() }
+      }
       if (action === 'reset') {
         await clearBlockUnlocked(env)
         return { blocked: currentBlocked() }
       }
       const provider = typeof body['provider'] === 'string' ? body['provider'].trim() : ''
       if (provider === '') return fail('bad-request', 'provider is required')
-      if (!isKnownProvider(service, currentBlock(), provider)) {
+      if (!isKnownProvider(service, snapshotOf(read.list), provider)) {
         return {
           ok: false,
           code: 'not-ours',
@@ -241,7 +250,7 @@ export function registerModelBlockRoute(ctx: ModelBlockContext, deps: ModelBlock
       }
       const blocked = body['blocked']
       if (typeof blocked !== 'boolean') return fail('bad-request', 'blocked must be true or false')
-      const next = mergeBlock(currentBlock(), action, provider, body, blocked)
+      const next = mergeBlock(snapshotOf(read.list), action, provider, body, blocked)
       try {
         await saveBlockUnlocked(next, env)
       } catch (error) {
