@@ -139,8 +139,10 @@ Hiding does two separate things, and only the pair is worth anything:
 The list lives on the host at `${DSH_HOME}/model-block/blocked.json` (written atomically), so it
 survives a browser switch. Toggling applies immediately: the catalog snapshot is re-published,
 `prepareCall` reads the new list on the next step. A file that cannot be read degrades to
-**nothing hidden** — never to an empty catalog — and the panel shows a red line saying so. The
-panel's status bar also names a wrap that is not in place (`missing:<method>`,
+**nothing hidden** — never to an empty catalog — and the panel shows a red line saying so; a file
+that parses but carries neither list (say a hand edit that left `{}`) hides nothing either and is
+reported as a yellow "part of the list could not be understood" line, not as a clean empty list.
+The panel's status bar also names a wrap that is not in place (`missing:<method>`,
 `overridden:<method>`) instead of pretending it works.
 
 Restoring: untick it, or **Restore all** in the panel, or delete that file — no restart needed.
