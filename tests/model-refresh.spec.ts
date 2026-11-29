@@ -141,7 +141,7 @@ describe('refreshPresetModels（按 kind 分派）', () => {
 
   it('其余 kind：如实回「已重读」，账本不写', async () => {
     const recorded: ReportedModel[][] = []
-    for (const agent of ['claude', 'codex', 'cursor', 'qoder', 'minimaxi']) {
+    for (const agent of ['claude', 'cursor', 'qoder', 'minimaxi']) {
       const outcome = await refreshPresetModels({
         presetId: `acp-${agent}`,
         agent,

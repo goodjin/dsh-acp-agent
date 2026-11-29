@@ -46,13 +46,13 @@ describe('assistantMessageEvent', () => {
       turn: 1,
       step: 1,
       content: [{ type: 'text', text: '答案' }],
-      provider: 'acp-codex',
-      model: 'codex',
+      provider: 'acp-qoder',
+      model: 'qoder',
       stream: [],
     })
     const payload = event.payload as { message: { role: string; source: { kind: string; provider: string; model: string } }; stream: unknown[] }
     expect(payload.message.role).toBe('assistant')
-    expect(payload.message.source).toEqual({ kind: 'model', provider: 'acp-codex', model: 'codex' })
+    expect(payload.message.source).toEqual({ kind: 'model', provider: 'acp-qoder', model: 'qoder' })
     expect(payload.stream).toEqual([])
   })
 
@@ -66,7 +66,7 @@ describe('assistantMessageEvent', () => {
 describe('toolCallAnnouncementEvent', () => {
   it('公告消息只含一个工具调用块，且带 model 来源', () => {
     const event = toolCallAnnouncementEvent({
-      turn: 1, step: 1, callId: 'c1', name: 'bash', arguments: '{"command":"ls"}', provider: 'acp-codex', model: 'codex',
+      turn: 1, step: 1, callId: 'c1', name: 'bash', arguments: '{"command":"ls"}', provider: 'acp-qoder', model: 'qoder',
     })
     const payload = event.payload as { message: { content: { type: string; id: string; name: string; arguments: string }[]; source: { kind: string } }; stream: unknown[] }
     expect(payload.message.content).toEqual([{ type: 'tool-call', id: 'c1', name: 'bash', arguments: '{"command":"ls"}' }])

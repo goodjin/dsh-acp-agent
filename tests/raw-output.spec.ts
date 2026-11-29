@@ -84,11 +84,6 @@ describe('classifyRawOutput', () => {
     const title = classifyRawOutput(update('session_info_update', { title: '修超时' }), { childSession: false })
     expect((title as { line: string }).line).toBe('会话标题：修超时')
 
-    const status = classifyRawOutput(update('session_info_update', {
-      _meta: { codex: { threadStatus: { type: 'active', activeFlags: ['waitingOnApproval'] } } },
-    }), { childSession: false })
-    expect((status as { line: string }).line).toBe('codex 状态：active（waitingOnApproval）')
-
     const mode = classifyRawOutput(update('current_mode_update', { currentModeId: 'agent' }), { childSession: false })
     expect((mode as { line: string }).line).toBe('模式切换：agent')
   })

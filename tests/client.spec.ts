@@ -306,7 +306,7 @@ describe('AcpClient agent-specific extension requests', () => {
 
   it('sends the default error when no hook is wired at all', async () => {
     const transport = fakeTransport()
-    const client = new AcpClient(transport, { id: 'codex' })
+    const client = new AcpClient(transport, { id: 'qoder' })
     transport.deliver(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'cursor/ask_question', params: {} }))
     await flush()
 

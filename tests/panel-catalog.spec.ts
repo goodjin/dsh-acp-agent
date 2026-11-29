@@ -63,7 +63,7 @@ describe.skipIf(!hasBundle)('设置段「选择可用模型」（真实产物 + 
     // POST 落盘（这里只记最后一次）。
     const stored = new Map<string, readonly string[]>()
     const rawModels: Record<string, { id: string; name: string }[]> = {
-      'acp-codex': [{ id: 'gpt-6.1-sol[low]', name: '6.1 Sol (low)' }, { id: 'gpt-6.1-sol[high]', name: '6.1 Sol (high)' }],
+      'acp-qoder': [{ id: 'qoder-max[low]', name: '6.1 Sol (low)' }, { id: 'qoder-max[high]', name: '6.1 Sol (high)' }],
       'acp-cursor': [{ id: 'cursor-4.7', name: 'Cursor 4.7' }],
     }
     let lastPost: { preset: string; ids: string[] | undefined } | undefined
@@ -122,12 +122,12 @@ describe.skipIf(!hasBundle)('设置段「选择可用模型」（真实产物 + 
       const reply = await (face['readSelections'] as () => Promise<unknown>)()
       const parsed = reply as { ok: boolean; presets: { preset: string; models: { id: string }[] }[] }
       expect(parsed.ok).toBe(true)
-      expect(parsed.presets.map(p => p.preset)).toEqual(['acp-codex', 'acp-cursor'])
-      expect(parsed.presets[0]?.models.map(m => m.id)).toEqual(['gpt-6.1-sol[low]', 'gpt-6.1-sol[high]'])
+      expect(parsed.presets.map(p => p.preset)).toEqual(['acp-qoder', 'acp-cursor'])
+      expect(parsed.presets[0]?.models.map(m => m.id)).toEqual(['qoder-max[low]', 'qoder-max[high]'])
 
-      // 模拟勾选落盘：保存 codex 的一个子集。
-      await (face['saveSelection'] as (p: string, ids: readonly string[] | undefined) => Promise<void>)('acp-codex', ['gpt-6.1-sol[low]'])
-      expect(lastPost).toEqual({ preset: 'acp-codex', ids: ['gpt-6.1-sol[low]'] })
+      // 模拟勾选落盘：保存 qoder 的一个子集。
+      await (face['saveSelection'] as (p: string, ids: readonly string[] | undefined) => Promise<void>)('acp-qoder', ['qoder-max[low]'])
+      expect(lastPost).toEqual({ preset: 'acp-qoder', ids: ['qoder-max[low]'] })
     } finally {
       ;(globalThis as { fetch?: unknown }).fetch = previousFetch
     }

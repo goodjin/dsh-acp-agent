@@ -61,7 +61,7 @@ describe('入口可载入（真 node，strip-only）', () => {
   it('先确认真的覆盖到宿主入口，而不是一个都挑不出来', () => {
     expect(HOST_ENTRIES.length).toBeGreaterThanOrEqual(9)
     const subpaths = HOST_ENTRIES.map(entry => entry.subpath)
-    for (const required of ['.', './index', './roster-filter', './zcode-quota', './minimaxi-quota', './codex-quota', './claude-quota', './health']) {
+    for (const required of ['.', './index', './roster-filter', './zcode-quota', './minimaxi-quota', './claude-quota', './health']) {
       expect(subpaths).toContain(required)
     }
   })

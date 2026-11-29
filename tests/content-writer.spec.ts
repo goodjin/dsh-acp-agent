@@ -175,7 +175,7 @@ describe('makeContentWriter', () => {
       message: {
         id: 'n1',
         role: 'system',
-        content: [{ type: 'text', text: 'codex 正在压缩上下文' }],
+        content: [{ type: 'text', text: 'agent 正在压缩上下文' }],
         source: { kind: 'system-prompt' },
       },
     }

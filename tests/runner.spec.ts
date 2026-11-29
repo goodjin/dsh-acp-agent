@@ -8,7 +8,7 @@
  */
 
 import type { AcpFrame } from '../src/index.ts'
-import { claudeDialect, codexDialect, cursorDialect, qoderDialect } from '../src/index.ts'
+import { claudeDialect, cursorDialect, qoderDialect } from '../src/index.ts'
 import { describe, expect, it } from 'vitest'
 import { AcpTurnRunner } from '../src/runner.ts'
 import type { AcpClientPort } from '../src/runner.ts'
@@ -207,23 +207,6 @@ describe('AcpTurnRunner', () => {
     const jetbrains = (capabilities._meta as Record<string, unknown>)['jetbrains'] as Record<string, unknown> | undefined
     const air = jetbrains?.['air'] as { version?: unknown; capabilities?: unknown } | undefined
     expect(air).toEqual({ version: 1, capabilities: ['nativeSubagentSessions', 'asyncTasks'] })
-  })
-
-  it('codex declares terminal_output_delta, without which the AIR contract drops command output', async () => {
-    // Measured 2026-11-01 against codex-acp 2.5.0: a client that declares
-    // `_meta.jetbrains.air` (DSH does, for the subagent draft) is routed into
-    // the AIR tool-call contract, where the completed frame carries no
-    // `rawOutput` — the result is delivered as `_meta.terminal_output_delta`
-    // chunks, and only to clients that declared that key. Without the
-    // declaration every codex tool output arrives empty (live failure:
-    // `toolOutputs.join('')` lost ACP_LIVE_OK on the 2.5.0 handshake).
-    const client = fakeClient()
-    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
-      .run(DECISION, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
-
-    const init = client.calls.find(call => call.method === 'initialize')!
-    const capabilities = (init.params as { clientCapabilities: { _meta?: Record<string, unknown> } }).clientCapabilities
-    expect(capabilities._meta?.['terminal_output_delta']).toBe(true)
   })
 
   it('agents whose output path is untouched do not declare terminal_output_delta', async () => {
@@ -556,158 +539,6 @@ describe('AcpTurnRunner', () => {
     expect(values).toEqual(['gmodel', 'auto'])
   })
 
-  it('codex sends the combined pick through session/set_model, ahead of the prompt', async () => {
-    // codex's config-option model selector accepts only the bare id; the
-    // picker's value carries the effort (`gpt-6-astra[high]`). The legacy
-    // set_model method takes exactly that value, and the prompt must not get
-    // a param codex ignores.
-    const client = fakeClient()
-    client.request = async (method, params) => {
-      client.calls.push({ method, params })
-      if (method === 'session/new') {
-        return { sessionId: 's1', models: { availableModels: [{ modelId: 'gpt-6-astra[high]', name: 'GPT-6-Astra' }] } }
-      }
-      if (method === 'session/prompt') return { stopReason: 'end_turn' }
-      return {}
-    }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
-    await runner.run(DECISION, {
-      sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'gpt-6-astra[high]',
-    })
-
-    const order = client.calls.map(call => call.method)
-    expect(order).toContain('session/set_model')
-    expect(order.indexOf('session/set_model')).toBeLessThan(order.indexOf('session/prompt'))
-    expect(client.calls.find(call => call.method === 'session/set_model')!.params)
-      .toEqual({ sessionId: 's1', modelId: 'gpt-6-astra[high]' })
-    expect((client.calls.find(call => call.method === 'session/prompt')!.params as { modelId?: string }).modelId)
-      .toBeUndefined()
-  })
-
-  it('ends a codex turn whose model the agent no longer lists with a re-select message', async () => {
-    // codex set_model answers an id outside availableModels with an opaque
-    // -32603 "Unknown model …" (live probe 2026-10-22). Sending the session's
-    // stale pick only buys that; end locally and let the user pick from the
-    // list session/new just reported.
-    const client = fakeClient()
-    client.request = async (method, params) => {
-      client.calls.push({ method, params })
-      if (method === 'session/new') {
-        return { sessionId: 's1', models: { availableModels: [
-          { modelId: 'gpt-6-astra[low]', name: 'GPT-6-Astra' },
-          { modelId: 'gpt-6-astra[high]', name: 'GPT-6-Astra' },
-        ] } }
-      }
-      if (method === 'session/prompt') return { stopReason: 'end_turn' }
-      return {}
-    }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
-    const result = await runner.run(DECISION, {
-      sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'gpt-6-astra[ultra]',
-    })
-
-    expect(result.end.kind).toBe('error')
-    const error = (result.end as { error: { code: string; message: string } }).error
-    expect(error.code).toBe('ACP_INTERNAL')
-    expect(error.message).toContain('gpt-6-astra[ultra]')
-    expect(error.message).toContain('重新选择')
-    expect(client.calls.some(call => call.method === 'session/set_model')).toBe(false)
-    expect(client.calls.some(call => call.method === 'session/prompt')).toBe(false)
-  })
-
-  it('asks for an effort when a codex pick names only the base model', async () => {
-    // The catalog collapses codex's per-effort ids into one base row and lets
-    // the effort ride separately; a pick that carries no effort reaches
-    // set_model as the bare base, which codex rejects ("Expected:
-    // modelId[effort]", live probe 2026-10-22). That is not a stale model, so
-    // the message names the missing effort instead.
-    const client = fakeClient()
-    client.request = async (method, params) => {
-      client.calls.push({ method, params })
-      if (method === 'session/new') {
-        return { sessionId: 's1', models: { availableModels: [
-          { modelId: 'gpt-6-astra[low]', name: 'GPT-6-Astra' },
-          { modelId: 'gpt-6-astra[high]', name: 'GPT-6-Astra' },
-        ] } }
-      }
-      if (method === 'session/prompt') return { stopReason: 'end_turn' }
-      return {}
-    }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
-    const result = await runner.run(DECISION, {
-      sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'gpt-6-astra',
-    })
-
-    expect(result.end.kind).toBe('error')
-    const error = (result.end as { error: { code: string; message: string } }).error
-    expect(error.code).toBe('ACP_INTERNAL')
-    expect(error.message).toContain('gpt-6-astra')
-    expect(error.message).toContain('推理档位')
-    expect(client.calls.some(call => call.method === 'session/set_model')).toBe(false)
-    expect(client.calls.some(call => call.method === 'session/prompt')).toBe(false)
-  })
-
-  it('writes the picked effort into the model id an agent serves that way', async () => {
-    // codex publishes one wire id per effort ('gpt-6-astra[xhigh]') and refuses
-    // the bare base ("Expected: modelId[effort]", live probe 2026-10-23). The
-    // picker sends the base plus the effort separately, so the runner has to
-    // put the two back together before the write — otherwise the agent is asked
-    // for a model it cannot accept (desktop session 633df594, 2026-10-23:
-    // the same turn failed twice, once with the effort and once without).
-    const client = fakeClient()
-    client.request = async (method, params) => {
-      client.calls.push({ method, params })
-      if (method === 'session/new') {
-        return { sessionId: 's1', models: { availableModels: [
-          { modelId: 'gpt-6-astra[low]', name: 'GPT-6-Astra' },
-          { modelId: 'gpt-6-astra[xhigh]', name: 'GPT-6-Astra' },
-        ] } }
-      }
-      if (method === 'session/prompt') return { stopReason: 'end_turn' }
-      return {}
-    }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
-    const result = await runner.run(DECISION, {
-      sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1,
-      modelId: 'gpt-6-astra', reasoningEffort: 'xhigh',
-    })
-
-    expect(result.end.kind).not.toBe('error')
-    expect(client.calls.find(call => call.method === 'session/set_model')!.params)
-      .toEqual({ sessionId: 's1', modelId: 'gpt-6-astra[xhigh]' })
-  })
-
-  it('falls back to the agent’s own current model when the pick names only the base', async () => {
-    // codex reports the model it is on as models.currentModelId
-    // ('gpt-6-astra[medium]', live probe 2026-10-23) — its own default,
-    // effort included. A pick that names the base and no effort means "the
-    // provider default", and that is exactly this id; sending the bare base
-    // instead only buys codex's "Expected: modelId[effort]".
-    const client = fakeClient()
-    client.request = async (method, params) => {
-      client.calls.push({ method, params })
-      if (method === 'session/new') {
-        return { sessionId: 's1', models: {
-          currentModelId: 'gpt-6-astra[medium]',
-          availableModels: [
-            { modelId: 'gpt-6-astra[low]', name: 'GPT-6-Astra' },
-            { modelId: 'gpt-6-astra[medium]', name: 'GPT-6-Astra' },
-          ],
-        } }
-      }
-      if (method === 'session/prompt') return { stopReason: 'end_turn' }
-      return {}
-    }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
-    const result = await runner.run(DECISION, {
-      sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'gpt-6-astra',
-    })
-
-    expect(result.end.kind).not.toBe('error')
-    expect(client.calls.find(call => call.method === 'session/set_model')!.params)
-      .toEqual({ sessionId: 's1', modelId: 'gpt-6-astra[medium]' })
-  })
-
   it('writes the picked effort through the agent’s own effort option when the id cannot carry it', async () => {
     // an agent that publishes bare model ids plus a separate reasoning_effort option
     // (live probe 2026-10-23), so the effort travels on its own config option
@@ -847,7 +678,7 @@ describe('AcpTurnRunner', () => {
         return {}
       }, notify: () => {}, onFrame: handler => { emit = handler },
     }
-    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect }).run(DECISION, {
+    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: cursorDialect }).run(DECISION, {
       ...TURN({ reasoningDelta: (text: string) => order.push(text), textDelta: () => {}, toolBoundary: () => { order.push('sealed'); return 1 } }),
       write: events => { if (events.some(e => e.type === 'tool/call')) { order.push('tool'); announcements.push(...events.filter(e => e.type === 'assistant/message')) }; return 1 },
     })
@@ -983,9 +814,9 @@ describe('AcpTurnRunner — 工具声明超时的预算读数', () => {
     expect(readings[2]).toBeUndefined()
   })
 
-  it('字段名对不上或参数没带超时时没有预算（codex 认 timeoutMs，裸 timeout 不认）', async () => {
+  it('字段名对不上或参数没带超时时没有预算（cursor 不读超时字段，qoder 的参数没带）', async () => {
     for (const [dialect, args] of [
-      [codexDialect, { command: 'x', timeout: 600_000 }],
+      [cursorDialect, { command: 'x', timeout: 600_000 }],
       [qoderDialect, { command: 'x' }],
     ] as const) {
       const readings: (number | undefined)[] = []
@@ -1415,7 +1246,7 @@ describe('AcpTurnRunner — 外部 agent 自己的委托运行', () => {
     const client = fakeClient()
     let emit: (frame: AcpFrame) => void = () => {}
     client.onFrame = handler => { emit = handler }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
     client.request = async method => {
       if (method === 'session/new') return { sessionId: 's1', models: { availableModels: [] } }
       if (method === 'session/prompt') {
@@ -1461,23 +1292,25 @@ describe('promptDelivered — delivery means the request left', () => {
   })
 
   it('does not fire when the model pick is refused before the prompt', async () => {
-    // codex refuses a stale set_model id locally, before session/prompt. The
-    // question never reached the agent, so a caller anchoring its cursor here
-    // must keep it where it was — otherwise the retry silently loses it.
+    // A pick the agent no longer offers is refused locally, before
+    // session/prompt. The question never reached the agent, so a caller
+    // anchoring its cursor here must keep it where it was — otherwise the
+    // retry silently loses it.
     const client = fakeClient()
     client.request = async (method, params) => {
       client.calls.push({ method, params })
       if (method === 'session/new') {
-        return { sessionId: 's1', models: { availableModels: [{ modelId: 'gpt-6-astra[low]', name: 'GPT' }] } }
+        return { sessionId: 's1', configOptions: [{ id: 'model', category: 'model',
+          options: [{ value: 'glm-5.2', name: 'GLM 5.2' }] }] }
       }
       if (method === 'session/prompt') return { stopReason: 'end_turn' }
       return {}
     }
     const delivered: string[] = []
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
     const ended = await runner.run(DECISION, {
       ...TURN({}),
-      modelId: 'gpt-6-astra[ultra]',
+      modelId: 'glm-9',
       promptDelivered: () => { delivered.push('x') },
     })
     expect(ended.end.kind).toBe('error')

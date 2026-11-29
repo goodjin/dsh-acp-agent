@@ -10,7 +10,6 @@
 
 import { describe, expect, it } from 'vitest'
 import { claudeDialect } from '../src/dialects/claude.ts'
-import { codexDialect } from '../src/dialects/codex.ts'
 import { cursorDialect } from '../src/dialects/cursor.ts'
 import { qoderDialect } from '../src/dialects/qoder.ts'
 
@@ -18,15 +17,6 @@ describe('capabilities', () => {
   it('claude: 不认图片、工具帧有执行中', () => {
     expect(claudeDialect.capabilities.acceptsImageContent).toBe(false)
     expect(claudeDialect.capabilities.toolFrameShape).toBe('in_progress')
-  })
-
-  it('codex: 认图片、工具帧两段', () => {
-    expect(codexDialect.capabilities.acceptsImageContent).toBe(true)
-    expect(codexDialect.capabilities.toolFrameShape).toBe('two_frame')
-    // 2026-11-01 实测（codex-acp 2.5.0）：握手声明 _meta.jetbrains.air 的客户端
-    // 走 AIR 工具契约，完成帧不再带 rawOutput；不声明 terminal_output_delta
-    // 就一个字节的命令输出都拿不到。
-    expect(codexDialect.capabilities.terminalOutputDelta).toBe(true)
   })
 
   it('cursor: 认图片、工具帧有执行中、只能 load 不能 resume', () => {
@@ -45,8 +35,8 @@ describe('capabilities', () => {
     expect(qoderDialect.capabilities.cancelsTurns).toBe(true)
   })
 
-  it('四家都认取消', () => {
-    for (const d of [claudeDialect, codexDialect, cursorDialect, qoderDialect]) {
+  it('三家都认取消', () => {
+    for (const d of [claudeDialect, cursorDialect, qoderDialect]) {
       expect(d.capabilities.cancelsTurns).toBe(true)
     }
   })
@@ -67,10 +57,6 @@ describe('capabilities', () => {
       WebSearch: 'web_search',
       Skill: 'skill',
     })
-  })
-
-  it('codex 只有 kind execute，映射成 bash', () => {
-    expect(codexDialect.capabilities.toolNameMap).toEqual({ execute: 'bash' })
   })
 
   it('cursor 的 kind execute/read/edit/search 映射成 DSH 卡片视图', () => {

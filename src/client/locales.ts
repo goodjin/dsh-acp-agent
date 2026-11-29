@@ -19,7 +19,6 @@ export type ClientLocaleKey =
   | 'quota.minimaxi.fiveHour.title' | 'quota.minimaxi.weekly.title'
   | 'quota.minimaxi.unlimited' | 'quota.minimaxi.unlimitedTitle'
   | 'quota.minimaxi.credit' | 'quota.minimaxi.creditTitle'
-  | 'quota.codex.window.title' | 'quota.codex.credit' | 'quota.codex.creditTitle'
   | 'quota.claude.fiveHour.title' | 'quota.claude.weekly.title'
   | 'quota.claude.credit' | 'quota.claude.creditTitle'
   | 'quota.deepseek.credit' | 'quota.deepseek.creditTitle'
@@ -83,9 +82,6 @@ export const zh: Record<ClientLocaleKey, string> = {
   'quota.minimaxi.unlimitedTitle': 'MiniMax 套餐窗口：不限',
   'quota.minimaxi.credit': '积分',
   'quota.minimaxi.creditTitle': 'MiniMax 套餐剩余积分：{remaining}',
-  'quota.codex.window.title': 'Codex 套餐窗口：已用 {percent}%',
-  'quota.codex.credit': '积分',
-  'quota.codex.creditTitle': 'Codex 按量积分余额：{remaining}',
   'quota.claude.fiveHour.title': 'Claude 套餐 5 小时窗口：已用 {percent}%',
   'quota.claude.weekly.title': 'Claude 套餐 7 天窗口：已用 {percent}%',
   'quota.claude.credit': '按量',
@@ -191,9 +187,6 @@ export const en: Record<ClientLocaleKey, string> = {
   'quota.minimaxi.unlimitedTitle': 'MiniMax plan window: unlimited',
   'quota.minimaxi.credit': 'credits',
   'quota.minimaxi.creditTitle': 'MiniMax plan credits remaining: {remaining}',
-  'quota.codex.window.title': 'Codex plan window: {percent}% used',
-  'quota.codex.credit': 'credits',
-  'quota.codex.creditTitle': 'Codex credit balance: {remaining}',
   'quota.claude.fiveHour.title': 'Claude plan five-hour window: {percent}% used',
   'quota.claude.weekly.title': 'Claude plan 7-day window: {percent}% used',
   'quota.claude.credit': 'extra',

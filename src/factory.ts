@@ -27,7 +27,7 @@ import type {
 import { cwdForOpen } from './registry.ts'
 import { isModelBackedAgent } from './model-plugins.ts'
 import type { AcpPresetConfig, AcpSession, AcpSessionFactory, PresetConfig } from './registry.ts'
-import { codexProgressProbe, qoderProgressProbe } from './agent-progress.ts'
+import { qoderProgressProbe } from './agent-progress.ts'
 import type { ProgressProbe } from './agent-progress.ts'
 import type { SharedAgent, OpenSessionOptions } from './registry.ts'
 import { AcpTurnRunner } from './runner.ts'
@@ -178,7 +178,6 @@ function delegationMcpServers(
  */
 function progressProbeFor(agent: string | undefined): ProgressProbe | undefined {
   switch (agent) {
-    case 'codex': return codexProgressProbe()
     case 'qoder': return qoderProgressProbe()
     default: return undefined
   }

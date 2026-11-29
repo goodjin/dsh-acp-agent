@@ -558,8 +558,8 @@ describe('空参数占位帧', () => {
   }
 
   it('占位帧没有参数时不建卡，参数到齐才建（非 cursor 方言同样）', async () => {
-    const { codexDialect } = await import('../src/index.ts')
-    const h = harness({ dialect: codexDialect })
+    const { qoderDialect } = await import('../src/index.ts')
+    const h = harness({ dialect: qoderDialect })
     await h.started()
     h.push([placeholder])
     expect(h.appends).toEqual([])
@@ -571,8 +571,8 @@ describe('空参数占位帧', () => {
   })
 
   it('终态帧自己到达时（始终没有参数）也建卡，不留无卡孤结果', async () => {
-    const { codexDialect } = await import('../src/index.ts')
-    const h = harness({ dialect: codexDialect })
+    const { qoderDialect } = await import('../src/index.ts')
+    const h = harness({ dialect: qoderDialect })
     await h.started()
     h.push([placeholderTwo, terminalNoArgs])
     const card = h.appends.find(append => append.type === 'tool/call')

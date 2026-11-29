@@ -326,9 +326,9 @@ describe('runtimeModels holder', () => {
     const models = runtimeModels()
     expect(models.modelsOf('acp-cursor')).toBeUndefined()
     models.record('acp-cursor', [{ id: 'cursor-5', name: 'Cursor 5' }])
-    models.record('acp-codex', [{ id: 'gpt-6', name: 'GPT-6' }])
+    models.record('acp-qoder', [{ id: 'qoder-max', name: 'Qoder Max' }])
     expect(models.modelsOf('acp-cursor')).toEqual([{ id: 'cursor-5', name: 'Cursor 5' }])
-    expect(models.modelsOf('acp-codex')).toEqual([{ id: 'gpt-6', name: 'GPT-6' }])
+    expect(models.modelsOf('acp-qoder')).toEqual([{ id: 'qoder-max', name: 'Qoder Max' }])
     // A later session/new replaces the list wholesale — a re-opened external
     // conversation reports what it serves now, not what it served before.
     // An EMPTY report, though, must not wipe a non-empty one: the host caches
@@ -374,26 +374,26 @@ describe('presetForModel', () => {
     expect(presetForModel(CONFIG, deps, 'deepseek', 'deepseek-chat')).toBeUndefined()
   })
 
-  // Effort publishers (codex) declare base[effort] ids; the picker collapses
+  // Effort publishers declare base[effort] ids; the picker collapses
   // them to the base and rides effort separately, so the pick that arrives at
   // the switch chain names the bare base. Mapping that pick back to a preset
   // is what makes "pick a model, switch agent" fire at all for these agents.
-  const CODEX: PresetConfig = { presets: { 'acp-codex': { agent: 'codex', command: 'codex-acp' } } }
-  const codexDeps = {
-    modelsOf: () => [{ id: 'gpt-6-astra[low]', name: 'low' }, { id: 'gpt-6-astra[high]', name: 'high' }],
+  const EFFORTED: PresetConfig = { presets: { 'acp-qoder': { agent: 'qoder', command: 'qoder' } } }
+  const effortedDeps = {
+    modelsOf: () => [{ id: 'qoder-max[low]', name: 'low' }, { id: 'qoder-max[high]', name: 'high' }],
     dialectOf: () => cursorDialect,
   }
 
   it('maps a collapsed base pick to the preset that serves it at any effort', () => {
-    expect(presetForModel(CODEX, codexDeps, providerRoute('acp-codex'), 'gpt-6-astra')).toBe('acp-codex')
+    expect(presetForModel(EFFORTED, effortedDeps, providerRoute('acp-qoder'), 'qoder-max')).toBe('acp-qoder')
   })
 
   it('still maps an exact suffixed id', () => {
-    expect(presetForModel(CODEX, codexDeps, providerRoute('acp-codex'), 'gpt-6-astra[low]')).toBe('acp-codex')
+    expect(presetForModel(EFFORTED, effortedDeps, providerRoute('acp-qoder'), 'qoder-max[low]')).toBe('acp-qoder')
   })
 
   it('returns nothing for a base the preset serves at no effort', () => {
-    expect(presetForModel(CODEX, codexDeps, providerRoute('acp-codex'), 'gpt-5')).toBeUndefined()
+    expect(presetForModel(EFFORTED, effortedDeps, providerRoute('acp-qoder'), 'qoder-lite')).toBeUndefined()
   })
 })
 
@@ -473,20 +473,20 @@ describe('agent 自己发布的强度档位（preset 声明）', () => {
     expect(models[0]?.reasoning).toBeUndefined()
   })
 
-  it('模型 id 自带 [强度] 时以 id 归并结果为准（codex 那种），声明不覆盖它', async () => {
+  it('模型 id 自带 [强度] 时以 id 归并结果为准（带档位的 id 那种），声明不覆盖它', async () => {
     const both = catalogAdapter({
       presets: {
-        'acp-codex': { agent: 'codex', command: 'codex-acp', efforts: [{ id: 'bogus' }] },
+        'acp-qoder': { agent: 'qoder', command: 'qoder', efforts: [{ id: 'bogus' }] },
       },
     }, {
       modelsOf: () => [
-        { id: 'gpt-6.1-sol[low]', name: '6.1 Sol (low)' },
-        { id: 'gpt-6.1-sol[high]', name: '6.1 Sol (high)' },
+        { id: 'qoder-max[low]', name: 'Qoder Max (low)' },
+        { id: 'qoder-max[high]', name: 'Qoder Max (high)' },
       ],
       runtimeModelsOf: () => undefined,
       dialectFor: () => undefined,
     } as never)
-    const models = await both.listModels(providerRoute('acp-codex'))
+    const models = await both.listModels(providerRoute('acp-qoder'))
     expect(models[0]?.reasoning?.efforts?.map(effort => effort.id)).toEqual(['low', 'high'])
   })
 })

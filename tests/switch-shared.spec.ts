@@ -8,31 +8,31 @@ import { describe, expect, it } from 'vitest'
 import { makeSwitchShared } from '../src/switch-shared.ts'
 
 const CURSOR = { agent: 'cursor', url: 'ws://127.0.0.1:2419' } as const
-const CODEX = {
-  agent: 'codex',
-  command: 'codex-acp',
-  models: [{ id: 'gpt-6', name: 'GPT-6', contextWindow: 272_000 }],
+const QODER = {
+  agent: 'qoder',
+  command: 'qoder',
+  models: [{ id: 'qoder-max', name: 'Qoder Max', contextWindow: 272_000 }],
 } as const
 
 describe('mounted-preset directory', () => {
   it('shows every registered preset to the planner', () => {
     const shared = makeSwitchShared()
     shared.registerPreset('acp-cursor', CURSOR, [])
-    shared.registerPreset('acp-codex', CODEX, [{ id: 'gpt-6', name: 'GPT-6', contextWindow: 272_000 }])
-    expect(Object.keys(shared.config().presets)).toEqual(['acp-cursor', 'acp-codex'])
-    expect(shared.modelsOf('acp-codex').map(model => model.id)).toEqual(['gpt-6'])
+    shared.registerPreset('acp-qoder', QODER, [{ id: 'qoder-max', name: 'Qoder Max', contextWindow: 272_000 }])
+    expect(Object.keys(shared.config().presets)).toEqual(['acp-cursor', 'acp-qoder'])
+    expect(shared.modelsOf('acp-qoder').map(model => model.id)).toEqual(['qoder-max'])
     expect(shared.modelsOf('acp-unknown')).toEqual([])
   })
 
   it('answers the declared window, and only a usable one', () => {
     const shared = makeSwitchShared()
-    shared.registerPreset('acp-codex', CODEX, [
-      { id: 'gpt-6', name: 'GPT-6', contextWindow: 272_000 },
-      { id: 'gpt-5', name: 'GPT-5' },
+    shared.registerPreset('acp-qoder', QODER, [
+      { id: 'qoder-max', name: 'Qoder Max', contextWindow: 272_000 },
+      { id: 'qoder-lite', name: 'Qoder Lite' },
     ])
-    expect(shared.contextWindowOf('acp-codex', 'gpt-6')).toBe(272_000)
-    expect(shared.contextWindowOf('acp-codex', 'gpt-5')).toBeUndefined()
-    expect(shared.contextWindowOf('acp-unknown', 'gpt-6')).toBeUndefined()
+    expect(shared.contextWindowOf('acp-qoder', 'qoder-max')).toBe(272_000)
+    expect(shared.contextWindowOf('acp-qoder', 'qoder-lite')).toBeUndefined()
+    expect(shared.contextWindowOf('acp-unknown', 'qoder-max')).toBeUndefined()
   })
 })
 
@@ -56,8 +56,8 @@ describe('handover ledger', () => {
 describe('switch records', () => {
   it('remembers the switch a source session made', () => {
     const shared = makeSwitchShared()
-    shared.recordSwitch('s1', { target: 'acp-codex', sessionId: 'n1' })
-    expect(shared.switchFor('s1')).toEqual({ target: 'acp-codex', sessionId: 'n1' })
+    shared.recordSwitch('s1', { target: 'acp-qoder', sessionId: 'n1' })
+    expect(shared.switchFor('s1')).toEqual({ target: 'acp-qoder', sessionId: 'n1' })
     expect(shared.switchFor('s2')).toBeUndefined()
   })
 
@@ -66,8 +66,8 @@ describe('switch records', () => {
     // again instead.
     const sessions = new Map([['n1', { id: 'n1' }]])
     const shared = makeSwitchShared({ sessionById: id => sessions.get(id) })
-    shared.recordSwitch('s1', { target: 'acp-codex', sessionId: 'n1' })
-    expect(shared.switchFor('s1')).toEqual({ target: 'acp-codex', sessionId: 'n1' })
+    shared.recordSwitch('s1', { target: 'acp-qoder', sessionId: 'n1' })
+    expect(shared.switchFor('s1')).toEqual({ target: 'acp-qoder', sessionId: 'n1' })
     sessions.delete('n1')
     expect(shared.switchFor('s1')).toBeUndefined()
   })

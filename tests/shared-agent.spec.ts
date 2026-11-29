@@ -8,12 +8,12 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { codexDialect, cursorDialect } from '../src/index.ts'
+import { cursorDialect, qoderDialect } from '../src/index.ts'
 import type { AcpTransport } from '../src/index.ts'
 import { makeSessionFactory } from '../src/factory.ts'
 import type { AcpSession } from '../src/registry.ts'
 
-const CONFIG = { presets: { 'acp-codex': { agent: 'codex', url: 'ws://127.0.0.1:2419' } } }
+const CONFIG = { presets: { 'acp-qoder': { agent: 'qoder', url: 'ws://127.0.0.1:2419' } } }
 const CURSOR_CONFIG = { presets: { 'acp-cursor': { agent: 'cursor', command: '/no/such/cursor-agent' } } }
 
 type Wire = AcpTransport & { readonly sent: string[]; receive(frame: unknown): void }
@@ -47,9 +47,9 @@ function harness(): Harness {
     transport,
     answered: new Set(),
     openTwo: async () => {
-      const agent = await factory.openShared('acp-codex')
-      const s1 = await agent.openSession({ dshSessionId: 'd1', cwd: '/p1', dialect: codexDialect })
-      const s2 = await agent.openSession({ dshSessionId: 'd2', cwd: '/p2', dialect: codexDialect })
+      const agent = await factory.openShared('acp-qoder')
+      const s1 = await agent.openSession({ dshSessionId: 'd1', cwd: '/p1', dialect: qoderDialect })
+      const s2 = await agent.openSession({ dshSessionId: 'd2', cwd: '/p2', dialect: qoderDialect })
       return { agent, s1, s2 }
     },
   }
@@ -256,10 +256,10 @@ describe('一条连接上的两个会话', () => {
     const agent = await makeSessionFactory(CONFIG, {
       answerPermission: async () => ({ outcome: 'allow' }),
       transport: () => h.transport,
-    }).openShared('acp-codex')
+    }).openShared('acp-qoder')
     try {
       const session = await agent.openSession({
-        dshSessionId: 'd1', cwd: '/p1', dialect: codexDialect, resumeOf: () => 'journaled-1',
+        dshSessionId: 'd1', cwd: '/p1', dialect: qoderDialect, resumeOf: () => 'journaled-1',
       })
       const run = session.run(decision, turnOf('d1', []) as never)
       await answerEach(h, (method, params) => {

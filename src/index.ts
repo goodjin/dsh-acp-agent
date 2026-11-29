@@ -6,7 +6,6 @@ export { projectTurn, projectUserMessage, projectStepContent, projectTurnIncreme
 export type { ProjectionEvent, StreamRecord, SpawnedFrameReading } from './projection.ts'
 export { AcpSegmenter } from './segmentation.ts'
 export { claudeDialect } from './dialects/claude.ts'
-export { codexDialect } from './dialects/codex.ts'
 export { cursorDialect } from './dialects/cursor.ts'
 export { qoderDialect } from './dialects/qoder.ts'
 export type { AcpDialect, ToolCall } from './dialects/types.ts'

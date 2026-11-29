@@ -125,11 +125,7 @@ export function registerModelRefreshRoute(ctx: ModelRefreshContext, deps: ModelR
               // finishing predecessor.
               if (inFlight.get(preset) === run) inFlight.delete(preset)
             }
-            // codex 的上游清单归 dsh-codex 插件管：如实说明，别越界代管。
-            const payload = outcome.ok && outcome.kind === 'reread' && outcome.agent === 'codex'
-              ? { ...outcome, hint: 'codex' as const }
-              : outcome
-            respondJson(res, payload)
+            respondJson(res, outcome)
           } catch (error) {
             respondJson(res, { ok: false, error: error instanceof Error ? error.message : String(error) })
           }

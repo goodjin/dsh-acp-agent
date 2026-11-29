@@ -34,9 +34,6 @@ export const QUOTA_ROUTE_PATH = '/acp-agent/zcode/quota'
 /** MiniMax 那侧宿主路由的同一路径（见 dsh-preset-dispatch/minimaxi-quota）。 */
 export const MINIMAX_QUOTA_ROUTE_PATH = '/acp-agent/minimax/quota'
 
-/** Codex（ChatGPT 套餐）宿主路由（见 dsh-preset-dispatch/codex-quota）。 */
-export const CODEX_QUOTA_ROUTE_PATH = '/acp-agent/codex/quota'
-
 /** Claude（Anthropic 官方订阅）宿主路由（见 dsh-preset-dispatch/claude-quota）。 */
 export const CLAUDE_QUOTA_ROUTE_PATH = '/acp-agent/claude/quota'
 
@@ -55,12 +52,12 @@ const GLM_MODEL_PREFIX = 'GLM-'
  */
 export interface QuotaPillSpec {
   /** 取值口径来源：决定文案命名空间与变色方向。 */
-  readonly provider: 'zcode' | 'minimaxi' | 'claude' | 'codex' | 'deepseek'
+  readonly provider: 'zcode' | 'minimaxi' | 'claude' | 'deepseek'
   /** 当前会话目录里的 provider id 在此列表内才渲染（如 `acp:acp-claude`；DeepSeek 同时认账号与 API Key 两条渠道）。 */
   readonly providerId?: readonly string[]
   /** 模型 id 前缀匹配；providerId 已给时可以不填（Claude 的模型 id 是通用别名）。 */
   readonly prefix?: string
-  /** 是否渲染积分胶囊（MiniMax/Codex/Claude/DeepSeek 有，GLM 无）。 */
+  /** 是否渲染积分胶囊（MiniMax/Claude/DeepSeek 有，GLM 无）。 */
   readonly showCredit: boolean
   /** 宿主路由路径；只有走路由取数的口径才有。DeepSeek 走 remote 余额接口，没有。 */
   readonly routePath?: string
@@ -87,16 +84,6 @@ export const MINIMAX_QUOTA_PILL_SPEC: QuotaPillSpec = {
   routePath: MINIMAX_QUOTA_ROUTE_PATH,
   dockId: 'acp-agent-minimaxi-quota',
   dockOrder: 11,
-}
-
-/** Codex 那套：按目录里的 provider id 认（gpt-* 这类 id 太通用，不按前缀）。 */
-export const CODEX_QUOTA_PILL_SPEC: QuotaPillSpec = {
-  provider: 'codex',
-  providerId: ['acp:acp-codex'],
-  showCredit: true,
-  routePath: CODEX_QUOTA_ROUTE_PATH,
-  dockId: 'acp-agent-codex-quota',
-  dockOrder: 12,
 }
 
 /** Claude 那套：同按 provider id 认（模型 id 是 default/opus 这类通用别名）。 */
@@ -128,26 +115,23 @@ export const DEEPSEEK_QUOTA_PILL_SPEC: QuotaPillSpec = {
 export const QUOTA_PILL_SPECS: readonly QuotaPillSpec[] = [
   GLM_QUOTA_PILL_SPEC,
   MINIMAX_QUOTA_PILL_SPEC,
-  CODEX_QUOTA_PILL_SPEC,
   CLAUDE_QUOTA_PILL_SPEC,
   DEEPSEEK_QUOTA_PILL_SPEC,
 ]
 
 /**
  * One consumed window as the host route forwards it. GLM carries used/total;
- * MiniMax a remaining percent + unlimited; Codex a used percent + window
- * length（决定标签叫「5小时」还是「周」）——optional fields so one shape serves all.
+ * MiniMax a remaining percent + unlimited; Claude a used percent——optional
+ * fields so one shape serves all.
  */
 export interface QuotaWindow {
   readonly kind: 'five-hour' | 'weekly'
   readonly used?: number
   readonly total?: number
-  /** zcode/claude/codex: percent used; minimaxi: percent remaining. */
+  /** zcode/claude: percent used; minimaxi: percent remaining. */
   readonly percent?: number
   /** minimaxi only: the window is unlimited (`status === 3`). */
   readonly unlimited?: boolean
-  /** codex only: the window's length in seconds（≥3 天按「周」标）。 */
-  readonly windowSeconds?: number
   readonly resetAt?: number
 }
 
@@ -157,7 +141,7 @@ export interface QuotaWindows {
   readonly fiveHour?: QuotaWindow
   readonly weekly?: QuotaWindow
   /**
-   * 有积分套餐才带：MiniMax/Codex 是余额，Claude 是按量已用与上限，DeepSeek 是
+   * 有积分套餐才带：MiniMax 是余额，Claude 是按量已用与上限，DeepSeek 是
    * 账户余额（recharge/bonus/extra 只进悬停明细：数字只认充值钱包的 CNY 合计，
    * 没有汇率就不该把别的币种瞎合并进来）。
    */
@@ -497,11 +481,9 @@ function titleKey(provider: QuotaPillSpec['provider'], fiveHour: boolean):
   | 'quota.minimaxi.fiveHour.title'
   | 'quota.minimaxi.weekly.title'
   | 'quota.claude.fiveHour.title'
-  | 'quota.claude.weekly.title'
-  | 'quota.codex.window.title' {
+  | 'quota.claude.weekly.title' {
   if (provider === 'minimaxi') return fiveHour ? 'quota.minimaxi.fiveHour.title' : 'quota.minimaxi.weekly.title'
   if (provider === 'claude') return fiveHour ? 'quota.claude.fiveHour.title' : 'quota.claude.weekly.title'
-  if (provider === 'codex') return 'quota.codex.window.title'
   return fiveHour ? 'quota.fiveHour.title' : 'quota.weekly.title'
 }
 
@@ -510,7 +492,7 @@ export function pillOf(window: QuotaWindow, t: RuntimeT, spec: QuotaPillSpec): R
   const fiveHour = window.kind === 'five-hour'
   const unlimited = window.unlimited === true
   const percent = window.percent ?? 0
-  // zcode/claude/codex 的 percent 是「已用」：越高越红。minimaxi 的是「剩余」：越低越红。
+  // zcode/claude 的 percent 是「已用」：越高越红。minimaxi 的是「剩余」：越低越红。
   const tone = unlimited
     ? undefined
     : spec.provider === 'minimaxi'
@@ -554,15 +536,14 @@ export function pillOf(window: QuotaWindow, t: RuntimeT, spec: QuotaPillSpec): R
 }
 
 /**
- * 积分胶囊：MiniMax/Codex 是余额（「积分 0」），Claude 是按量已用
+ * 积分胶囊：MiniMax 是余额（「积分 0」），Claude 是按量已用
  * （「按量 4.5 / 100」）。文案命名空间跟 provider 走。
  */
 function creditKeys(provider: QuotaPillSpec['provider']): {
-  credit: 'quota.minimaxi.credit' | 'quota.codex.credit' | 'quota.claude.credit' | 'quota.deepseek.credit'
-  title: 'quota.minimaxi.creditTitle' | 'quota.codex.creditTitle' | 'quota.claude.creditTitle' | 'quota.deepseek.creditTitle'
+  credit: 'quota.minimaxi.credit' | 'quota.claude.credit' | 'quota.deepseek.credit'
+  title: 'quota.minimaxi.creditTitle' | 'quota.claude.creditTitle' | 'quota.deepseek.creditTitle'
 } {
   if (provider === 'claude') return { credit: 'quota.claude.credit', title: 'quota.claude.creditTitle' }
-  if (provider === 'codex') return { credit: 'quota.codex.credit', title: 'quota.codex.creditTitle' }
   if (provider === 'deepseek') return { credit: 'quota.deepseek.credit', title: 'quota.deepseek.creditTitle' }
   return { credit: 'quota.minimaxi.credit', title: 'quota.minimaxi.creditTitle' }
 }

@@ -20,7 +20,7 @@ const CONFIG: PresetConfig = {
   presets: {
     'acp-cursor': { agent: 'cursor', url: 'ws://127.0.0.1:2419' },
     'acp-claude': { agent: 'claude', command: 'claude-agent-acp' },
-    'acp-codex': { agent: 'codex', command: 'codex-acp' },
+    'acp-qoder': { agent: 'qoder', command: 'qoder' },
   },
 }
 
@@ -42,7 +42,7 @@ function ctxWith(llmPort: ReturnType<typeof llm>) {
 describe('catalogRoutes', () => {
   it('gives one route per preset', () => {
     expect(catalogRoutes(CONFIG).sort()).toEqual(
-      ['acp:acp-claude', 'acp:acp-codex', 'acp:acp-cursor'],
+      ['acp:acp-claude', 'acp:acp-cursor', 'acp:acp-qoder'],
     )
   })
 
@@ -105,7 +105,7 @@ describe('attachAcpDispatch catalog wiring', () => {
     const llmPort = llm()
     await attachAcpDispatch(ctxWith(llmPort), CONFIG, { answerPermission: async () => ({ outcome: 'reject' }), positionOf: () => ({ turn: 1, step: 1 }) })
     expect(llmPort.registrations).toHaveLength(1)
-    expect(llmPort.registrations[0]!.providers.sort()).toEqual(['acp:acp-claude', 'acp:acp-codex', 'acp:acp-cursor'])
+    expect(llmPort.registrations[0]!.providers.sort()).toEqual(['acp:acp-claude', 'acp:acp-cursor', 'acp:acp-qoder'])
   })
 
   it('registers nothing when there are no presets', async () => {

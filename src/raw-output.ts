@@ -185,15 +185,6 @@ const SESSION_UPDATE_FORMATTERS: Readonly<Record<string, (update: Record<string,
   session_info_update: update => {
     const title = stringOf(update['title'])
     if (title !== undefined) return `会话标题：${title}`
-    const codex = recordOf(recordOf(update['_meta'])['codex'])
-    const status = recordOf(codex['threadStatus'])
-    const type = stringOf(status['type'])
-    if (type !== undefined) {
-      const flags = Array.isArray(status['activeFlags'])
-        ? status['activeFlags'].filter((flag): flag is string => typeof flag === 'string')
-        : []
-      return `codex 状态：${type}${flags.length === 0 ? '' : `（${flags.join('、')}）`}`
-    }
     const goal = recordOf(recordOf(update['_meta'])['goal'])
     if (Object.keys(goal).length > 0) return `会话目标：${oneLine(JSON.stringify(goal))}`
     return `会话信息：${JSON.stringify(update)}`

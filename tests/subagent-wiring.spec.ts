@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { AcpFrame } from '../src/index.ts'
-import { codexDialect, cursorDialect } from '../src/index.ts'
+import { cursorDialect, qoderDialect } from '../src/index.ts'
 import { AcpTurnRunner } from '../src/runner.ts'
 import type { AcpClientPort } from '../src/runner.ts'
 import type { StepDecisionLike } from '../src/dispatch.ts'
@@ -81,7 +81,7 @@ describe('子代理帧接线（run）', () => {
   it('出生帧建会话、增量进流、终态收尾、回合末通知父回合结束', async () => {
     const client = fakeClient()
     const { host, opened, parentEvents, childAppends, emitted } = fakeHost()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect, subagents: host })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect, subagents: host })
     const turn = {
       sessionId: 'dsh-1',
       position: { turn: 1, step: 1 },
@@ -156,7 +156,7 @@ describe('子代理帧接线（run）', () => {
 
   it('无端口时零调用，回合照常收尾', async () => {
     const client = fakeClient()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
     const turn = { sessionId: 'dsh-1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 }
     const running = runner.run(DECISION, turn)
     await new Promise(resolve => { setTimeout(resolve, 0) })
@@ -171,7 +171,7 @@ describe('子代理帧接线（run）', () => {
   it('无 id 的出生帧：首个子会话帧懒建会话', async () => {
     const client = fakeClient()
     const { host, opened, parentEvents } = fakeHost()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect, subagents: host })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect, subagents: host })
     const turn = { sessionId: 'dsh-1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 }
     const running = runner.run(DECISION, turn)
     await new Promise(resolve => { setTimeout(resolve, 0) })
@@ -189,7 +189,7 @@ describe('子代理帧接线（runSteps）', () => {
   it('末段收尾时通知父回合结束，终态帧在任意段之间都能收尾', async () => {
     const client = fakeClient()
     const { host, opened, childAppends } = fakeHost()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect, subagents: host })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect, subagents: host })
     const first = runner.runSteps(DECISION, {
       sessionId: 'dsh-1',
       position: { turn: 1, step: 1 },

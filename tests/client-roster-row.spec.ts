@@ -79,7 +79,7 @@ describe('clientOnly 行挂在根作用域时不干活', () => {
       expect(() => apply(ctx, {
         clientOnly: true,
         presetId: 'acp-client-roster',
-        agent: 'codex',
+        agent: 'qoder',
       })).not.toThrow()
     } finally {
       process.stderr.write = original

@@ -154,7 +154,7 @@ describe('applyAcpPlugin', () => {
     applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: agent => { patched.push(agent) },
     })
-    context.created(session('acp-codex'))
+    context.created(session('acp-qoder'))
     expect(patched).toEqual([])
   })
 
@@ -491,13 +491,13 @@ describe('进程内 journal：重启 agent 后接回同一外部会话', () => {
         ? { get: () => ({ header: { cwd: '/workspace' } }) }
         : undefined),
     })
-    applyAcpPlugin(context, 'acp-codex', { agent: 'codex', command: '/tmp/codex-acp' }, {
+    applyAcpPlugin(context, 'acp-qoder', { agent: 'qoder', command: '/tmp/qoder' }, {
       install: (_agent, _presetId, _dialect, table) => { captured = table },
       transport: () => answeringTransport(connections),
     })
-    context.created({ session: { header: { agentPreset: 'acp-codex' } } })
+    context.created({ session: { header: { agentPreset: 'acp-qoder' } } })
     const table = captured ?? new Map<string, AcpPresetBinding>()
-    const runTurn = () => table.get('acp-codex')!.run(
+    const runTurn = () => table.get('acp-qoder')!.run(
       { kind: 'enter', messages: [] },
       { sessionId: 'dsh-1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 },
     )
@@ -508,7 +508,7 @@ describe('进程内 journal：重启 agent 后接回同一外部会话', () => {
 
     // The operator restarts the agent: the process and every cached session
     // are dropped, but the journal this row keeps survives — that is the point.
-    await table.get('acp-codex')!.restart!()
+    await table.get('acp-qoder')!.restart!()
 
     await runTurn()
     expect(connections).toHaveLength(2)
@@ -576,13 +576,13 @@ describe('加载路径的模型报告真的进目录（applyAcpPlugin 端到端�
       },
     }
     const scripted = scriptedTransport()
-    await applyAcpPlugin(context, 'acp-codex', { agent: 'codex', command: 'codex-acp', cwd: pinned }, {
+    await applyAcpPlugin(context, 'acp-qoder', { agent: 'qoder', command: 'qoder', cwd: pinned }, {
       install: () => {},
       transport: () => scripted,
     })
     const chunks = adapter?.stream?.({
-      provider: 'acp:acp-codex',
-      model: 'gpt-6-astra',
+      provider: 'acp:acp-qoder',
+      model: 'qoder-max',
       sessionId: 's1',
       messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '看看项目里有什么' }] }],
     })
@@ -621,14 +621,14 @@ describe('加载路径的模型报告真的进目录（applyAcpPlugin 端到端�
     }
     const scripted = scriptedTransport()
     const reports: string[] = []
-    await applyAcpPlugin(context, 'acp-codex', { agent: 'codex', command: 'codex-acp', cwd: '/Users/good/Documents/deepseek-harness' }, {
+    await applyAcpPlugin(context, 'acp-qoder', { agent: 'qoder', command: 'qoder', cwd: '/Users/good/Documents/deepseek-harness' }, {
       install: () => {},
       transport: () => scripted,
       report: message => { reports.push(message) },
     })
     const chunks = adapter?.stream?.({
-      provider: 'acp:acp-codex',
-      model: 'gpt-6-astra',
+      provider: 'acp:acp-qoder',
+      model: 'qoder-max',
       sessionId: 's1',
       messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '看看项目里有什么' }] }],
     })
@@ -656,7 +656,7 @@ describe('加载路径的模型报告真的进目录（applyAcpPlugin 端到端�
       },
     }
     const scripted = scriptedTransport()
-    await applyAcpPlugin(context, 'acp-codex', { agent: 'codex', command: 'codex-acp' }, {
+    await applyAcpPlugin(context, 'acp-qoder', { agent: 'qoder', command: 'qoder' }, {
       install: () => {},
       sessionAppend: (sessionId: string) => (sessionId === 's1'
         ? ((type: string, payload: unknown) => { written.push({ type, payload }); return { seq: written.length } }) as never
@@ -670,8 +670,8 @@ describe('加载路径的模型报告真的进目录（applyAcpPlugin 端到端�
     rememberStepPosition({}, 's1', { turn: 11, step: 1 })
     // A foreign session's own step asks this model to stream an answer.
     const chunks = adapter?.stream?.({
-      provider: 'acp:acp-codex',
-      model: 'gpt-6-astra',
+      provider: 'acp:acp-qoder',
+      model: 'qoder-max',
       sessionId: 's1',
       messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '看看项目里有什么' }] }],
     })
@@ -685,17 +685,22 @@ describe('加载路径的模型报告真的进目录（applyAcpPlugin 端到端�
     for (let pass = 0; pass < 8 && !prompted; pass++) {
       await settle()
       for (const frame of scripted.sent) {
-        const request = JSON.parse(frame) as { id?: number; method?: string; params?: { modelId?: string } }
+        const request = JSON.parse(frame) as { id?: number; method?: string; params?: { modelId?: string; configId?: string; value?: string } }
         if (request.id === undefined || answered.has(frame)) continue
         answered.add(frame)
         if (request.method === 'initialize') {
           scripted.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: {} }))
         }
         if (request.method === 'session/new') {
-          scripted.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { sessionId: 'x1' } }))
+          // The agent publishes its model selector as a config option; that is
+          // where the pick travels (no session/set_model on this wire).
+          scripted.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: {
+            sessionId: 'x1',
+            configOptions: [{ id: 'model', category: 'model', options: [{ value: 'qoder-max', name: 'Qoder Max' }] }],
+          } }))
         }
-        if (request.method === 'session/set_model') {
-          modelSet = request.params?.modelId === 'gpt-6-astra'
+        if (request.method === 'session/set_config_option') {
+          modelSet = request.params?.configId === 'model' && request.params?.value === 'qoder-max'
           scripted.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: {} }))
         }
         if (request.method === 'session/prompt') {

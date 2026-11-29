@@ -443,7 +443,7 @@ describe('installAcpDispatch', () => {
         positionOf: () => ({ turn: 1, step: 1 }),
         turnModel: async () => ({
           kind: 'redirected',
-          target: 'acp-codex',
+          target: 'acp-qoder',
           sessionId: 'n1',
           note: '已切到新会话 n1，请到那里继续',
         }),
@@ -452,7 +452,7 @@ describe('installAcpDispatch', () => {
     const ended = await (agent as unknown as { step(d: StepDecisionLike): Promise<unknown> }).step(DECISION)
     expect(ended).toEqual({
       kind: 'agent-switch/handover',
-      target: 'acp-codex',
+      target: 'acp-qoder',
       sessionId: 'n1',
       note: '已切到新会话 n1，请到那里继续',
     })

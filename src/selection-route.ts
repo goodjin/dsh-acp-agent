@@ -237,7 +237,7 @@ export function registerSelectionRoute(ctx: SelectionContext, deps: SelectionRou
 /**
  * 一个 preset 在设置段里的显示名。
  *
- * 内置 preset 的友好名（Codex/Claude/…）：配置对象（AcpPresetConfig）不带
+ * 内置 preset 的友好名（Claude/Cursor/…）：配置对象（AcpPresetConfig）不带
  * `name`，所以按 agent id 给一份固定标签，未知 agent 退回 preset id 本身。
  * @param preset - preset id（`acp-codex`…）。
  * @param agent - 该 preset 的 agent id。
@@ -245,7 +245,6 @@ export function registerSelectionRoute(ctx: SelectionContext, deps: SelectionRou
  */
 function presetDisplayName(preset: string, agent: string | undefined): string {
   const labels: Readonly<Record<string, string>> = {
-    codex: 'Codex',
     claude: 'Claude',
     cursor: 'Cursor',
     zcode: 'ZCode',

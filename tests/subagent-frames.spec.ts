@@ -3,9 +3,9 @@
  *
  * The frame shapes here follow the ACP subagent draft
  * (agentclientprotocol/agent-client-protocol#1992) as implemented by the
- * adapters this machine actually runs — codex-acp 1.10.0 and
- * claude-agent-acp 0.76.0 (verified in their dist/ 2026-10-20). They are
- * dialect-independent: both adapters send the same update kinds once the
+ * adapters this machine actually runs — claude-agent-acp 0.76.0
+ * (verified in its dist/ 2026-10-20). They are
+ * dialect-independent: the adapters send the same update kinds once the
  * client declares `clientCapabilities.subagents`, so the shared projection —
  * not a dialect — owns them.
  *
@@ -24,7 +24,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { projectStepContent } from '../src/projection.ts'
-import { codexDialect } from '../src/dialects/codex.ts'
 import { claudeDialect } from '../src/dialects/claude.ts'
 import { cursorDialect } from '../src/dialects/cursor.ts'
 import type { AcpFrame } from '../src/acp-client.ts'
@@ -82,7 +81,7 @@ const resultOf = (events: ReturnType<typeof projectStepContent>): ResultPayload 
 describe('native subagent frames', () => {
   it('maps a spawned subagent onto the DSH subagent card with task and agent name', () => {
     const events = projectStepContent([spawned, childReply('found draft #1992'), settled('completed')], {
-      turn: 1, step: 1, dialect: codexDialect,
+      turn: 1, step: 1, dialect: claudeDialect,
     })
 
     const call = callOf(events)
@@ -93,7 +92,7 @@ describe('native subagent frames', () => {
 
   it('settles the card with the child’s reply as the result text', () => {
     const events = projectStepContent([spawned, childReply('found draft #1992'), settled('completed')], {
-      turn: 1, step: 1, dialect: codexDialect,
+      turn: 1, step: 1, dialect: claudeDialect,
     })
 
     const result = resultOf(events)
@@ -105,7 +104,7 @@ describe('native subagent frames', () => {
     // The child's reply rides its own card; if it also folded into the step
     // message, the parent transcript would show words the parent never said.
     const events = projectStepContent([spawned, childReply('child words'), parentAnswer, settled('completed')], {
-      turn: 1, step: 1, dialect: codexDialect,
+      turn: 1, step: 1, dialect: claudeDialect,
     })
 
     const message = events.find(event => event.type === 'assistant/message')!.payload as {
@@ -124,7 +123,7 @@ describe('native subagent frames', () => {
       spawned,
       childUpdate({ sessionUpdate: 'tool_call', toolCallId: 'child-tool', kind: 'execute', title: 'ls' }),
       settled('completed'),
-    ], { turn: 1, step: 1, dialect: codexDialect })
+    ], { turn: 1, step: 1, dialect: claudeDialect })
 
     expect(events.some(event => event.type === 'tool/call'
       && (event.payload as CallPayload).callId === 'child-tool')).toBe(false)
@@ -132,7 +131,7 @@ describe('native subagent frames', () => {
 
   it('settles a failed subagent as an error result', () => {
     const events = projectStepContent([spawned, childReply('partial work'), settled('failed')], {
-      turn: 1, step: 1, dialect: codexDialect,
+      turn: 1, step: 1, dialect: claudeDialect,
     })
 
     expect(resultOf(events).message.isError).toBe(true)
@@ -143,7 +142,7 @@ describe('native subagent frames', () => {
     // must settle. An unlabelled empty success would claim work that never
     // reported back; the text says what actually happened.
     const events = projectStepContent([spawned, childReply('working on it')], {
-      turn: 1, step: 1, dialect: codexDialect,
+      turn: 1, step: 1, dialect: claudeDialect,
     })
 
     const text = resultOf(events).message.content.map(part => part.text).join('')
@@ -299,7 +298,7 @@ describe('async task frames', () => {
 
   it('maps a background task onto its own card with the description as arguments', () => {
     const events = projectStepContent([taskSpawned, taskProgress('compiling…'), taskSettled('completed')], {
-      turn: 1, step: 1, dialect: codexDialect,
+      turn: 1, step: 1, dialect: claudeDialect,
     })
 
     const call = callOf(events)
@@ -309,7 +308,7 @@ describe('async task frames', () => {
 
   it('settles with the latest summary as the result text', () => {
     const events = projectStepContent([taskSpawned, taskProgress('compiling…'), taskSettled('completed')], {
-      turn: 1, step: 1, dialect: codexDialect,
+      turn: 1, step: 1, dialect: claudeDialect,
     })
 
     const text = resultOf(events).message.content.map(part => part.text).join('')
@@ -319,7 +318,7 @@ describe('async task frames', () => {
 
   it('marks a stopped task as an error result', () => {
     const events = projectStepContent([taskSpawned, taskSettled('stopped')], {
-      turn: 1, step: 1, dialect: codexDialect,
+      turn: 1, step: 1, dialect: claudeDialect,
     })
 
     expect(resultOf(events).message.isError).toBe(true)
@@ -327,7 +326,7 @@ describe('async task frames', () => {
 
   it('reports a task still running at turn end', () => {
     const events = projectStepContent([taskSpawned, taskProgress('compiling…')], {
-      turn: 1, step: 1, dialect: codexDialect,
+      turn: 1, step: 1, dialect: claudeDialect,
     })
 
     const text = resultOf(events).message.content.map(part => part.text).join('')
@@ -339,26 +338,13 @@ describe('async task frames', () => {
 /**
  * The draft path pinned to REAL captures (2026-10-20, after the client began
  * advertising the subagent capability through both the draft field and the
- * `_meta.jetbrains.air` fallback): codex and claude send exactly the draft
- * shapes the synthetic tests above encode. These hold the projection to the
- * live wire.
+ * `_meta.jetbrains.air` fallback): claude sends exactly the draft shapes the
+ * synthetic tests above encode. These hold the projection to the live wire.
  */
 describe('draft subagent frames against real captures', () => {
   const captured = JSON.parse(
     readFileSync(fileURLToPath(new URL('./fixtures/captured-subagent-frames.json', import.meta.url)), 'utf8'),
   ) as Record<string, { frames: AcpFrame[] }>
-
-  it('codex: a real collab delegation projects onto the subagent card', () => {
-    const events = projectStepContent(captured['codex']!.frames, { turn: 1, step: 1, dialect: codexDialect })
-    const card = events.find(event => event.type === 'tool/call'
-      && (event.payload as { name: string }).name === 'subagent')
-    expect(card).toBeDefined()
-    expect(JSON.parse((card!.payload as { arguments: string }).arguments)).toMatchObject({ agent: 'Calculate' })
-    const sub = events.find(event => event.type === 'tool/result'
-      && (event.payload as { message: { toolCallId?: string } }).message?.toolCallId === (card!.payload as { callId: string }).callId)
-    expect(sub).toBeDefined()
-    expect((sub!.payload as { message: { isError?: boolean } }).message.isError).toBe(false)
-  })
 
   it('claude: a real Task delegation projects onto the subagent card with the verbatim task', () => {
     const events = projectStepContent(captured['claude']!.frames, { turn: 1, step: 1, dialect: claudeDialect })

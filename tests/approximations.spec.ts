@@ -10,13 +10,13 @@
 import { describe, expect, it } from 'vitest'
 import { projectTurn } from '../src/projection.ts'
 import { claudeDialect } from '../src/dialects/claude.ts'
-import { codexDialect } from '../src/dialects/codex.ts'
+import { qoderDialect } from '../src/dialects/qoder.ts'
 import { cursorDialect } from '../src/dialects/cursor.ts'
 import type { AcpFrame } from '../src/acp-client.ts'
 
 /**
  * One turn's frames: an answer chunk plus the `session/prompt` reply, which is
- * the only frame a usage can ride. `usage` is spelt the way codex and claude
+ * the only frame a usage can ride. `usage` is spelt the way qoder and claude
  * send it; cursor sends no usage object at all.
  */
 function turnFrames(usage: unknown): AcpFrame[] {
@@ -26,15 +26,15 @@ function turnFrames(usage: unknown): AcpFrame[] {
   ]
 }
 
-function usageOf(dialect: typeof codexDialect | typeof cursorDialect | typeof claudeDialect, usage: unknown): unknown {
+function usageOf(dialect: typeof qoderDialect | typeof cursorDialect | typeof claudeDialect, usage: unknown): unknown {
   const events = projectTurn(turnFrames(usage), { turn: 1, dialect })
   const message = events.find(event => event.type === 'assistant/message')
   return (message!.payload as { usage?: unknown }).usage
 }
 
 describe('context usage is written only when the agent reported it', () => {
-  it('codex reports the pair, so the message carries a usage', () => {
-    expect(usageOf(codexDialect, { inputTokens: 1182, outputTokens: 100, totalTokens: 18050 }))
+  it('qoder reports the pair, so the message carries a usage', () => {
+    expect(usageOf(qoderDialect, { inputTokens: 1182, outputTokens: 100, totalTokens: 18050 }))
       .toEqual({ inputTokens: 1182, outputTokens: 100, totalTokens: 18050 })
   })
 

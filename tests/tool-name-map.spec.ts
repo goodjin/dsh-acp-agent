@@ -27,14 +27,13 @@
  *
  * Mapped names (2026-10-13, from the dialects' foldTool + live captures):
  *   claude  `_meta.claudeCode.toolName` — Anthropic names (Bash, Read, ...).
- *   codex   `kind` — only `execute` observed; a terminal command.
- *   cursor  `kind` — same as codex (`docs/agent-acp/README.md` 工具名 row).
+ *   cursor  `kind` — `execute` is a terminal command (`docs/agent-acp/README.md`
+ *           工具名 row).
  */
 
 import { describe, expect, it } from 'vitest'
 import { mapToolName, projectToolCallFrame, projectTurn, projectTurnIncremental } from '../src/projection.ts'
 import { claudeDialect } from '../src/dialects/claude.ts'
-import { codexDialect } from '../src/dialects/codex.ts'
 import { cursorDialect } from '../src/dialects/cursor.ts'
 import { qoderDialect } from '../src/dialects/qoder.ts'
 import { readFileSync } from 'node:fs'
@@ -49,6 +48,10 @@ const captured = JSON.parse(
 const qoderCaptured = JSON.parse(
   readFileSync(fileURLToPath(new URL('./fixtures/captured-frames.qoder.json', import.meta.url)), 'utf8'),
 ) as { tool: AcpFrame[]; readSearch: AcpFrame[] }
+
+const cursorCaptured = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./fixtures/captured-frames.cursor.json', import.meta.url)), 'utf8'),
+) as Record<string, unknown>
 
 /** Names `classifyTool` (TOOL_VARIANTS) maps to a generic-row variant. */
 const CLASSIFY_NAMES = new Set([
@@ -82,8 +85,7 @@ describe('mapToolName', () => {
     expect(mapToolName(claudeDialect, 'SomethingNew')).toBe('SomethingNew')
   })
 
-  it('codex 和 cursor 的 kind execute 映射成 bash', () => {
-    expect(mapToolName(codexDialect, 'execute')).toBe('bash')
+  it('cursor 的 kind execute 映射成 bash', () => {
     expect(mapToolName(cursorDialect, 'execute')).toBe('bash')
   })
 
@@ -116,7 +118,7 @@ describe('mapToolName', () => {
   })
 
   it('每张映射表的值都是 DSH 认识的键（classifyTool 或 keyed toolview）', () => {
-    for (const dialect of [claudeDialect, codexDialect, cursorDialect, qoderDialect]) {
+    for (const dialect of [claudeDialect, cursorDialect, qoderDialect]) {
       for (const [raw, mapped] of Object.entries(dialect.capabilities.toolNameMap)) {
         expect(CLASSIFY_NAMES.has(mapped) || KEYED_NAMES.has(mapped),
           `${dialect.id}: ${raw} → ${mapped} 不是 DSH 认识的工具名`).toBe(true)
@@ -125,7 +127,7 @@ describe('mapToolName', () => {
   })
 
   it('每张映射表至少有一条，且键不与值冲突（映射后仍是认识的名字或原样）', () => {
-    for (const dialect of [claudeDialect, codexDialect, cursorDialect, qoderDialect]) {
+    for (const dialect of [claudeDialect, cursorDialect, qoderDialect]) {
       expect(Object.keys(dialect.capabilities.toolNameMap).length,
         `${dialect.id} 的 toolNameMap 不应为空`).toBeGreaterThan(0)
     }
@@ -140,8 +142,8 @@ describe('投影写出的 tool/call 名经映射', () => {
     expect(call(projectTurn(captured['claude']!['tool'] as AcpFrame[], { turn: 1, dialect: claudeDialect })).name).toBe('bash')
   })
 
-  it('projectTurn：codex 实拍 execute 写成 bash', () => {
-    expect(call(projectTurn(captured['codex']!['tool'] as AcpFrame[], { turn: 1, dialect: codexDialect })).name).toBe('bash')
+  it('projectTurn：cursor 实拍 execute 写成 bash', () => {
+    expect(call(projectTurn(cursorCaptured['tool'] as AcpFrame[], { turn: 1, dialect: cursorDialect })).name).toBe('bash')
   })
 
   it('projectTurn：qoder 实拍 _meta.qoder.toolName Bash 写成 bash', () => {
@@ -159,7 +161,7 @@ describe('投影写出的 tool/call 名经映射', () => {
   })
 
   it('projectTurnIncremental：流式路径同样映射（首帧开卡是唯一入库的卡）', () => {
-    expect(call(projectTurnIncremental(captured['codex']!['tool'] as AcpFrame[], { turn: 1, dialect: codexDialect })).name).toBe('bash')
+    expect(call(projectTurnIncremental(cursorCaptured['tool'] as AcpFrame[], { turn: 1, dialect: cursorDialect })).name).toBe('bash')
   })
 
   it('projectToolCallFrame：中段首帧开卡也映射', () => {
@@ -174,7 +176,7 @@ describe('投影写出的 tool/call 名经映射', () => {
   })
 
   it('结果与错误字段不写映射名：tool/result 只按 callId 配对', () => {
-    const events = projectTurn(captured['codex']!['tool'] as AcpFrame[], { turn: 1, dialect: codexDialect })
+    const events = projectTurn(cursorCaptured['tool'] as AcpFrame[], { turn: 1, dialect: cursorDialect })
     const result = events.find(event => event.type === 'tool/result')!.payload as {
       message: { toolCallId: string; source: { callId: string } }
     }
@@ -192,5 +194,5 @@ function recordOf(value: unknown): Record<string, unknown> {
 }
 
 /** Type-level guard used above: every dialect is an AcpDialect. */
-const dialects: readonly AcpDialect[] = [claudeDialect, codexDialect, cursorDialect, qoderDialect]
+const dialects: readonly AcpDialect[] = [claudeDialect, cursorDialect, qoderDialect]
 void dialects

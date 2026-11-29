@@ -12,7 +12,7 @@ import { attachAcpDispatch } from '../src/service.ts'
 import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
-  presets: { 'acp-codex': { agent: 'codex', url: 'ws://127.0.0.1:2419' } },
+  presets: { 'acp-qoder': { agent: 'qoder', url: 'ws://127.0.0.1:2419' } },
 }
 
 /** A context with just the one method this uses. */
@@ -53,7 +53,7 @@ describe('attachAcpDispatch', () => {
   it('takes over a session whose preset names an agent it drives', () => {
     const host = fakeContext()
     attachAcpDispatch(host.ctx, CONFIG, deps)
-    const agent = agentWith('acp-codex')
+    const agent = agentWith('acp-qoder')
 
     host.fire(agent)
     expect(Object.hasOwn(agent.agent, 'step')).toBe(true)
@@ -83,7 +83,7 @@ describe('attachAcpDispatch', () => {
     // already moved on — or run a native session as if it were ACP.
     const host = fakeContext()
     attachAcpDispatch(host.ctx, CONFIG, { ...deps, presetOf: () => 'dsh' })
-    const stale = agentWith('acp-codex')
+    const stale = agentWith('acp-qoder')
 
     host.fire(stale)
     expect(Object.hasOwn(stale.agent, 'step')).toBe(false)
@@ -91,7 +91,7 @@ describe('attachAcpDispatch', () => {
 
   it('takes over a session whose header is stale but whose live preset is ours', () => {
     const host = fakeContext()
-    attachAcpDispatch(host.ctx, CONFIG, { ...deps, presetOf: () => 'acp-codex' })
+    attachAcpDispatch(host.ctx, CONFIG, { ...deps, presetOf: () => 'acp-qoder' })
     const stale = agentWith('dsh')
 
     host.fire(stale)
@@ -102,7 +102,7 @@ describe('attachAcpDispatch', () => {
     const host = fakeContext()
     attachAcpDispatch(host.ctx, CONFIG, deps)
     // No `step` anywhere on it: taking over is impossible.
-    const agent: Record<string, unknown> = { session: { header: { agentPreset: 'acp-codex' } } }
+    const agent: Record<string, unknown> = { session: { header: { agentPreset: 'acp-qoder' } } }
 
     expect(() => host.fire({ agent })).toThrow(/no step/i)
   })

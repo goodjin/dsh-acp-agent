@@ -116,14 +116,6 @@ describe('刷新路由（/acp-agent/models/refresh）', () => {
     expect(answer.body).toEqual({ ok: true, kind: 'upstream', agent: 'zcode', total: 13, added: 10, familyWindow: 6, unverifiedWindow: 4 })
   })
 
-  it('codex 的「已重读」附去 dsh-codex 设置段的提示', async () => {
-    const { route } = rig(refresherOfOf({
-      'acp-codex': async () => ({ ok: true, kind: 'reread', agent: 'codex' }),
-    }))
-    const answer = await callRoute(route, { cookie: 'dsh-session=good', body: JSON.stringify({ preset: 'acp-codex' }) })
-    expect(answer.body).toEqual({ ok: true, kind: 'reread', agent: 'codex', hint: 'codex' })
-  })
-
   it('其它提供方的「已重读」不带提示', async () => {
     const { route } = rig(refresherOfOf({
       'acp-claude': async () => ({ ok: true, kind: 'reread', agent: 'claude' }),

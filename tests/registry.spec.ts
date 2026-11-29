@@ -20,7 +20,7 @@ const stubDialect = (id: string): AcpDialect =>
 
 const CONFIG = {
   presets: {
-    'acp-codex': { agent: 'codex', url: 'ws://127.0.0.1:2419', model: 'gpt-6-astra' },
+    'acp-qoder': { agent: 'qoder', url: 'ws://127.0.0.1:2419', model: 'qoder-max' },
     'acp-claude': { agent: 'claude', command: 'claude-agent-acp', mode: 'default' },
   },
 } as const
@@ -81,7 +81,7 @@ function killableFactory(): AcpSessionFactory & { built: string[]; sessions: Kil
 describe('buildPresetTable', () => {
   it('includes exactly the configured ACP presets', () => {
     const table = buildPresetTable(CONFIG, killableFactory(), sessionsRegistry())
-    expect([...table.keys()].sort()).toEqual(['acp-claude', 'acp-codex'])
+    expect([...table.keys()].sort()).toEqual(['acp-claude', 'acp-qoder'])
   })
 
   it('says nothing about a preset naming an agent it does not drive', () => {
@@ -98,30 +98,30 @@ describe('buildPresetTable', () => {
         sessionIds: () => [],
       }),
     }
-    const table = buildPresetTable({ presets: { dsh: { agent: 'native' }, 'acp-codex': CONFIG.presets['acp-codex'] } }, factory, sessionsRegistry())
+    const table = buildPresetTable({ presets: { dsh: { agent: 'native' }, 'acp-qoder': CONFIG.presets['acp-qoder'] } }, factory, sessionsRegistry())
     expect(table.has('dsh')).toBe(false)
-    expect(table.has('acp-codex')).toBe(true)
+    expect(table.has('acp-qoder')).toBe(true)
   })
 
   it('opens one agent per session, not one per turn', async () => {
     const factory = killableFactory()
     const table = buildPresetTable(CONFIG, factory, sessionsRegistry(), inProject)
-    const binding = table.get('acp-codex')!
+    const binding = table.get('acp-qoder')!
     const decision = { kind: 'enter' as const, messages: [] }
 
     await binding.run(decision, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: r => [], write: () => 1 })
     await binding.run(decision, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: r => [], write: () => 1 })
 
-    expect(factory.built).toEqual(['acp-codex'])
+    expect(factory.built).toEqual(['acp-qoder'])
   })
 
   it('gives each preset its own agent', async () => {
     const factory = killableFactory()
     const table = buildPresetTable(CONFIG, factory, sessionsRegistry(), inProject)
-    await table.get('acp-codex')!.run({ kind: 'enter', messages: [] }, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
+    await table.get('acp-qoder')!.run({ kind: 'enter', messages: [] }, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
     await table.get('acp-claude')!.run({ kind: 'enter', messages: [] }, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
 
-    expect(factory.built).toEqual(['acp-codex', 'acp-claude'])
+    expect(factory.built).toEqual(['acp-qoder', 'acp-claude'])
   })
 
   it('carries the configured model and mode through to the agent', async () => {
@@ -144,9 +144,9 @@ describe('buildPresetTable', () => {
     }
 
     const table = buildPresetTable(CONFIG, factory, sessionsRegistry(), inProject)
-    await table.get('acp-codex')!.run({ kind: 'enter', messages: [] }, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
+    await table.get('acp-qoder')!.run({ kind: 'enter', messages: [] }, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
     await table.get('acp-claude')!.run({ kind: 'enter', messages: [] }, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
-    expect(opened).toContainEqual({ presetId: 'acp-codex', modelId: 'gpt-6-astra' })
+    expect(opened).toContainEqual({ presetId: 'acp-qoder', modelId: 'qoder-max' })
     expect(opened).toContainEqual({ presetId: 'acp-claude', modeId: 'default' })
   })
 
@@ -172,14 +172,14 @@ describe('buildPresetTable', () => {
       }),
     }
     const table = buildPresetTable(
-      { presets: { 'acp-codex': { agent: 'codex', cwd: '/Users/good/Documents/deepseek-harness' } } },
+      { presets: { 'acp-qoder': { agent: 'qoder', cwd: '/Users/good/Documents/deepseek-harness' } } },
       factory,
       sessionsRegistry(),
       { cwdOfSession: id => (id === 's1' ? '/Users/good/qg/nexa-service' : undefined) },
     )
     const turn = (sessionId: string) => ({ sessionId, position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
-    await table.get('acp-codex')!.run({ kind: 'enter', messages: [] }, turn('s1'))
-    await expect(table.get('acp-codex')!.run({ kind: 'enter', messages: [] }, turn('s2'))).rejects.toThrow(/没有工作区/)
+    await table.get('acp-qoder')!.run({ kind: 'enter', messages: [] }, turn('s1'))
+    await expect(table.get('acp-qoder')!.run({ kind: 'enter', messages: [] }, turn('s2'))).rejects.toThrow(/没有工作区/)
     // The directory pinned on the preset is not a place to open.
     expect(opened).toEqual(['/Users/good/qg/nexa-service'])
   })
@@ -206,13 +206,13 @@ describe('连接死亡后的自愈', () => {
       ...inProject,
       onDropped: event => { dropped.push(event) },
     })
-    const binding = table.get('acp-codex')!
+    const binding = table.get('acp-qoder')!
 
     await binding.run(decision, turnOf('s1'))
-    expect(factory.built).toEqual(['acp-codex'])
+    expect(factory.built).toEqual(['acp-qoder'])
 
     factory.sessions[0]!.die('acp agent exited (code=1)')
-    expect(dropped).toEqual([{ presetId: 'acp-codex', sessionId: 's1', reason: 'acp agent exited (code=1)' }])
+    expect(dropped).toEqual([{ presetId: 'acp-qoder', sessionId: 's1', reason: 'acp agent exited (code=1)' }])
 
     await binding.run(decision, turnOf('s1'))
     // Session was dropped; next turn opens a new session on the same shared agent
@@ -222,16 +222,16 @@ describe('连接死亡后的自愈', () => {
   it('一个会话的连接死了，别的会话的连接不受影响', async () => {
     const factory = killableFactory()
     const table = buildPresetTable(CONFIG, factory, sessionsRegistry(), inProject)
-    const binding = table.get('acp-codex')!
+    const binding = table.get('acp-qoder')!
 
     await binding.run(decision, turnOf('s1'))
     await binding.run(decision, turnOf('s2'))
-    expect(factory.built).toEqual(['acp-codex'])
+    expect(factory.built).toEqual(['acp-qoder'])
 
     factory.sessions[0]!.die('socket closed')
     await binding.run(decision, turnOf('s2'))
     // s2's connection was alive, so its next turn must not pay for a reopen.
-    expect(factory.built).toEqual(['acp-codex'])
+    expect(factory.built).toEqual(['acp-qoder'])
 
     await binding.run(decision, turnOf('s1'))
     expect(factory.sessions.length).toBe(3)
@@ -240,10 +240,10 @@ describe('连接死亡后的自愈', () => {
   it('连接没死时下一回合照旧复用，不无故重开', async () => {
     const factory = killableFactory()
     const table = buildPresetTable(CONFIG, factory, sessionsRegistry(), inProject)
-    const binding = table.get('acp-codex')!
+    const binding = table.get('acp-qoder')!
     await binding.run(decision, turnOf('s1'))
     await binding.run(decision, turnOf('s1'))
-    expect(factory.built).toEqual(['acp-codex'])
+    expect(factory.built).toEqual(['acp-qoder'])
   })
 
   it('死亡事件在注册监听之后才来的场景下也接得住——开连接前注册，而非开连接后', async () => {
@@ -251,7 +251,7 @@ describe('连接死亡后的自愈', () => {
     // turn would otherwise reuse a corpse that fails only mid-turn.
     const factory = killableFactory()
     const table = buildPresetTable(CONFIG, factory, sessionsRegistry(), inProject)
-    const binding = table.get('acp-codex')!
+    const binding = table.get('acp-qoder')!
     await binding.run(decision, turnOf('s1'))
     factory.sessions[0]!.die('process exited between turns')
     await binding.run(decision, turnOf('s1'))
@@ -291,13 +291,13 @@ describe('buildPresetTable — runSteps 透传', () => {
       return at.first ? null : { kind: 'completed' as const }
     })
     const table = buildPresetTable(CONFIG, factory, sessionsRegistry(), inProject)
-    const binding = table.get('acp-codex')!
+    const binding = table.get('acp-qoder')!
     expect(binding.runSteps).toBeTypeOf('function')
 
     expect(await binding.runSteps!(decision, turnOf('s1'), { first: true })).toBeNull()
     expect(await binding.runSteps!(decision, turnOf('s1'), { first: false })).toEqual({ kind: 'completed' })
     expect(firsts).toEqual([true, false])
-    expect(factory.built).toEqual(['acp-codex'])
+    expect(factory.built).toEqual(['acp-qoder'])
   })
 
   it('会话没带 runSteps 时回落单发 run，把真实结束原因当末段返回', async () => {
@@ -306,10 +306,10 @@ describe('buildPresetTable — runSteps 透传', () => {
     // 路径一致。
     const factory = killableFactory()
     const table = buildPresetTable(CONFIG, factory, sessionsRegistry(), inProject)
-    const binding = table.get('acp-codex')!
+    const binding = table.get('acp-qoder')!
     expect(binding.runSteps).toBeTypeOf('function')
 
     await expect(binding.runSteps!(decision, turnOf('s1'), { first: true })).resolves.toEqual({ kind: 'completed' })
-    expect(factory.built).toEqual(['acp-codex'])
+    expect(factory.built).toEqual(['acp-qoder'])
   })
 })

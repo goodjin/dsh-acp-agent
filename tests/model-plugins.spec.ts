@@ -14,7 +14,7 @@ const config = {
   presets: {
     'acp-zcode': { agent: 'zcode', models: [{ id: 'GLM-5.3', name: 'GLM 5.3' }] },
     'acp-minimax': { agent: 'minimaxi', models: [{ id: 'MiniMax-M3.1-Flash', name: 'M3.1 Flash' }] },
-    'acp-codex': { agent: 'codex', models: [{ id: 'gpt-5', name: 'gpt-5' }] },
+    'acp-qoder': { agent: 'qoder', models: [{ id: 'qoder-max', name: 'qoder-max' }] },
   },
 } as unknown as PresetConfig
 
@@ -30,7 +30,7 @@ describe('modelPluginStream', () => {
   })
 
   it('declines an ACP agent row, which belongs to the gateway path', () => {
-    expect(modelPluginStream(config)('acp-codex', request)).toBeUndefined()
+    expect(modelPluginStream(config)('acp-qoder', request)).toBeUndefined()
   })
 
   it('declines a preset nobody owns', () => {
@@ -44,7 +44,7 @@ describe('describeClaimedModels', () => {
   })
 
   it('says none rather than leaving an empty gap in the startup line', () => {
-    const bare = { presets: { 'acp-codex': { agent: 'codex', models: [] } } } as unknown as PresetConfig
+    const bare = { presets: { 'acp-qoder': { agent: 'qoder', models: [] } } } as unknown as PresetConfig
     expect(describeClaimedModels(bare)).toBe('none')
   })
 })

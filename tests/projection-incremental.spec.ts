@@ -11,8 +11,8 @@
  * (a descoped ruling — see task-3-report.md), so the completed result is what
  * carries their state.
  *
- * The claude sequence is the brief's; the codex sequence is a real capture
- * (`fixtures/captured-frames.json`, 2026-10-09).
+ * The claude sequence is the brief's; the cursor sequence is a real capture
+ * (`fixtures/captured-frames.cursor.json`, 2026-10-09).
  */
 
 import { readFileSync } from 'node:fs'
@@ -20,12 +20,16 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { projectToolResultFrame, projectTurnIncremental } from '../src/projection.ts'
 import { claudeDialect } from '../src/dialects/claude.ts'
-import { codexDialect } from '../src/dialects/codex.ts'
+import { cursorDialect } from '../src/dialects/cursor.ts'
 import type { AcpFrame } from '../src/acp-client.ts'
 
 const captured = JSON.parse(
   readFileSync(fileURLToPath(new URL('./fixtures/captured-frames.json', import.meta.url)), 'utf8'),
 ) as Record<string, Record<string, unknown>>
+
+const cursorCaptured = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./fixtures/captured-frames.cursor.json', import.meta.url)), 'utf8'),
+) as Record<string, unknown>
 
 const claudeFrames: AcpFrame[] = [
   { method: 'session/update', params: { update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Bash', status: 'in_progress' } } },
@@ -41,10 +45,10 @@ describe('projectTurnIncremental', () => {
     expect(events.map(event => event.type)).toEqual(['tool/call', 'tool/result'])
   })
 
-  it('codex 形状（调用→完成）投影出两事件', () => {
-    // Real capture: an opening tool_call (in_progress) and one completed
+  it('cursor 形状（调用→完成）投影出两事件', () => {
+    // Real capture: an opening tool_call (pending) and one completed
     // update — the two_frame shape the capability table records.
-    const events = projectTurnIncremental(captured['codex']!['tool'] as AcpFrame[], { turn: 1, dialect: codexDialect })
+    const events = projectTurnIncremental(cursorCaptured['tool'] as AcpFrame[], { turn: 1, dialect: cursorDialect })
     expect(events.map(event => event.type)).toEqual(['tool/call', 'tool/result'])
   })
 
@@ -127,11 +131,11 @@ describe('projectTurnIncremental', () => {
 describe('projectToolResultFrame', () => {
   const live = { turn: 7, step: 3 }
 
-  it('codex 收尾帧投影出 tool/result，输出取 rawOutput.formatted_output', () => {
-    // Real capture: codex has no `content` at all — the result text lives only
-    // in `rawOutput.formatted_output`, the field the end-of-turn fold reads.
-    const frames = captured['codex']!['tool'] as AcpFrame[]
-    const event = projectToolResultFrame(frames[1]!, { ...live, dialect: codexDialect })
+  it('cursor 收尾帧投影出 tool/result，输出取 rawOutput.stdout', () => {
+    // Real capture: cursor has no `content` at all — the result text lives only
+    // in `rawOutput.stdout`, the field the end-of-turn fold reads.
+    const frames = cursorCaptured['tool'] as AcpFrame[]
+    const event = projectToolResultFrame(frames[2]!, { ...live, dialect: cursorDialect })
     expect(event?.type).toBe('tool/result')
     const payload = event!.payload as {
       turn: number
@@ -141,9 +145,9 @@ describe('projectToolResultFrame', () => {
     expect(payload.turn).toBe(7)
     expect(payload.step).toBe(3)
     expect(payload.message.role).toBe('tool')
-    expect(payload.message.toolCallId).toBe('exec-d1c91a22-fdf4-49f3-8b82-c901f115da4c')
+    expect(payload.message.toolCallId).toBe('call-d1ac5fe0-d1e4-4ac5-a61a-d75c7b8d7b61-0fc_2918cee4-fb35-9783-80d0-ede2af7abd7d_0')
     expect(payload.message.isError).toBe(false)
-    expect(payload.message.content).toEqual([{ type: 'text', text: expect.stringContaining('total 544') }])
+    expect(payload.message.content).toEqual([{ type: 'text', text: expect.stringContaining('CURSOR_ACP_OK') }])
   })
 
   it('claude 收尾帧同样成立', () => {
@@ -158,8 +162,8 @@ describe('projectToolResultFrame', () => {
   it('开场帧与 in_progress 帧都不是收尾帧，返回 undefined', () => {
     // The live writer must not write a result before the agent finished —
     // the frames before the terminal one carry progress, not an outcome.
-    const codex = captured['codex']!['tool'] as AcpFrame[]
-    expect(projectToolResultFrame(codex[0]!, { ...live, dialect: codexDialect })).toBeUndefined()
+    const cursor = cursorCaptured['tool'] as AcpFrame[]
+    expect(projectToolResultFrame(cursor[0]!, { ...live, dialect: cursorDialect })).toBeUndefined()
     const claude = captured['claude']!['tool'] as AcpFrame[]
     // Opening tool_call(pending), the in-progress tick and the toolResponse
     // tick all fold to a call that has not settled yet.

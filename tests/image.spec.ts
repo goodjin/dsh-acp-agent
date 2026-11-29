@@ -7,7 +7,7 @@
  * reload-safety is decided in one place.
  */
 
-import { claudeDialect, codexDialect } from '../src/index.ts'
+import { claudeDialect, qoderDialect } from '../src/index.ts'
 import { describe, expect, it } from 'vitest'
 import type { SurfaceIntent } from '../src/content-writer.ts'
 import { makeContentWriter, UNDELIVERED } from '../src/content-writer.ts'
@@ -83,10 +83,10 @@ describe('AcpTurnRunner — attachments', () => {
     expect(result.payload.message.content.map(block => block.text).join('')).toContain('未送达')
   })
 
-  it('codex 带上图片：图片块原样进入 prompt，不写未送达行', async () => {
+  it('qoder 带上图片：图片块原样进入 prompt，不写未送达行', async () => {
     const client = fakeClient()
     const { appends, turn } = turnWithWriter()
-    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect }).run({
+    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect }).run({
       kind: 'enter',
       messages: [{ role: 'user', content: [{ type: 'text', text: '这是什么颜色' }, IMAGE] }],
     }, turn)
@@ -98,10 +98,10 @@ describe('AcpTurnRunner — attachments', () => {
     expect(appends.filter(entry => entry.type === 'tool/call' || entry.type === 'tool/result')).toEqual([])
   })
 
-  it('文件块暂不发：codex 也拦下并写未送达行', async () => {
+  it('文件块暂不发：qoder 也拦下并写未送达行', async () => {
     const client = fakeClient()
     const { appends, turn } = turnWithWriter()
-    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect }).run({
+    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect }).run({
       kind: 'enter',
       messages: [{ role: 'user', content: [{ type: 'text', text: '看下这份材料' }, FILE] }],
     }, turn)
@@ -140,8 +140,8 @@ describe('promptContent', () => {
     expect(content.undelivered).toEqual([{ kind: 'image', mimeType: 'image/png' }])
   })
 
-  it('codex 的能力表放行图片', () => {
-    const content = promptContent([{ role: 'user', content: [{ type: 'text', text: 'hi' }, IMAGE] }], codexDialect)
+  it('qoder 的能力表放行图片', () => {
+    const content = promptContent([{ role: 'user', content: [{ type: 'text', text: 'hi' }, IMAGE] }], qoderDialect)
     expect(content.images).toEqual([{ type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' }])
     expect(content.undelivered).toEqual([])
   })
@@ -149,7 +149,7 @@ describe('promptContent', () => {
   it('文件与 resource 块一律不发，按出现顺序记录', () => {
     const content = promptContent(
       [{ role: 'user', content: [IMAGE, { type: 'resource', uri: 'file:///a.txt' }, FILE] }],
-      codexDialect,
+      qoderDialect,
     )
     expect(content.images).toEqual([{ type: 'image', data: 'aGVsbG8=', mimeType: 'image/png' }])
     expect(content.undelivered).toEqual([
@@ -161,7 +161,7 @@ describe('promptContent', () => {
   it('只读 user 消息，其余角色的内容不计入', () => {
     const content = promptContent(
       [{ role: 'assistant', content: [{ type: 'text', text: 'earlier answer' }] }, { role: 'user', content: [{ type: 'text', text: 'hi' }] }],
-      codexDialect,
+      qoderDialect,
     )
     expect(content.text).toBe('hi')
     expect(content.images).toEqual([])

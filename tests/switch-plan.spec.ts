@@ -15,13 +15,13 @@ import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
   presets: {
-    'acp-codex': { agent: 'codex', url: 'ws://127.0.0.1:2419' },
+    'acp-qoder': { agent: 'qoder', url: 'ws://127.0.0.1:2419' },
     'acp-claude': { agent: 'claude', command: 'claude-agent-acp' },
   },
 }
 
-const modelsOf = (presetId: string) => presetId === 'acp-codex'
-  ? [{ id: 'gpt-6-astra', name: 'GPT-6-Astra' }]
+const modelsOf = (presetId: string) => presetId === 'acp-qoder'
+  ? [{ id: 'qoder-max', name: 'GPT-6-Astra' }]
   : [{ id: 'claude-opus-4', name: 'Claude Opus 4' }]
 
 const deps = { modelsOf, dialectOf: () => undefined }
@@ -29,7 +29,7 @@ const deps = { modelsOf, dialectOf: () => undefined }
 const selection = { provider: providerRoute('acp-claude'), model: 'claude-opus-4' }
 
 const session = (over: Partial<Parameters<typeof planSwitch>[3]> = {}) => ({
-  currentPreset: 'acp-codex' as string | undefined,
+  currentPreset: 'acp-qoder' as string | undefined,
   started: false,
   historyTokens: 1_000,
   targetContextWindow: 200_000 as number | undefined,
@@ -39,7 +39,7 @@ const session = (over: Partial<Parameters<typeof planSwitch>[3]> = {}) => ({
 
 describe('planSwitch', () => {
   it('does nothing when the selection is already in use', () => {
-    expect(planSwitch(CONFIG, deps, { provider: providerRoute('acp-codex'), model: 'gpt-6-astra' }, session(), {}))
+    expect(planSwitch(CONFIG, deps, { provider: providerRoute('acp-qoder'), model: 'qoder-max' }, session(), {}))
       .toEqual({ kind: 'noop' })
   })
 
@@ -109,7 +109,7 @@ describe('planSwitch', () => {
   })
 
   it('does nothing for a model the target agent does not serve', () => {
-    expect(planSwitch(CONFIG, deps, { provider: providerRoute('acp-codex'), model: 'claude-opus-4' }, session(), {}))
+    expect(planSwitch(CONFIG, deps, { provider: providerRoute('acp-qoder'), model: 'claude-opus-4' }, session(), {}))
       .toEqual({ kind: 'noop' })
   })
 

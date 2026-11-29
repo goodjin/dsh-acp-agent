@@ -14,7 +14,7 @@ import type { PresetConfig } from '../src/registry.ts'
 const CONFIG: PresetConfig = {
   presets: {
     anywhere: { agent: 'claude', command: 'claude-agent-acp' },
-    'only-alpha': { agent: 'codex', command: 'codex-acp', hosts: ['alpha'] },
+    'only-alpha': { agent: 'qoder', command: 'qoder', hosts: ['alpha'] },
     'on-both': { agent: 'cursor', url: 'ws://127.0.0.1:2419', hosts: ['alpha', 'beta'] },
     'on-none': { agent: 'cursor', url: 'ws://127.0.0.1:2420', hosts: [] },
   },

@@ -77,7 +77,7 @@ describe('decideSelection', () => {
     // instead of refusing — refusing here would make scenario 1 impossible.
     expect(decideSelection(CONFIG, { provider: 'deepseek-official', model: 'deepseek-v4-pro' }, 'host-default'))
       .toEqual({ kind: 'none' })
-    expect(decideSelection(CONFIG, { provider: 'acp:acp-codex', model: 'gpt-5.2' }, 'host-default'))
+    expect(decideSelection(CONFIG, { provider: 'acp:acp-qoder', model: 'qoder-max' }, 'host-default'))
       .toEqual({ kind: 'none' })
     expect(decideSelection(CONFIG, { provider: 'acp:acp-cursor', model: 'dropped-model' }, 'host-default'))
       .toEqual({ kind: 'none' })
@@ -98,10 +98,10 @@ describe('decideSelection', () => {
     // Two ACP rows can be live at once. The follow should have moved the
     // session; when it could not — the target preset not on this host, or the
     // session started — the turn says what stood in the way.
-    const decision = decideSelection(CONFIG, { provider: 'acp:acp-codex', model: 'gpt-5.2' })
+    const decision = decideSelection(CONFIG, { provider: 'acp:acp-qoder', model: 'qoder-max' })
     expect(decision.kind).toBe('refuse')
     if (decision.kind !== 'refuse') return
-    expect(decision.reason).toContain('acp-codex')
+    expect(decision.reason).toContain('acp-qoder')
     expect(decision.reason).toContain('自动切换没有发生')
   })
 
@@ -124,22 +124,22 @@ describe('decideSelection', () => {
 
   it('serves a base-model pick even when the preset only declares suffixed ids', () => {
     // 思考强度已被收进 reasoning.efforts，picker 选的是基础 id
-    // （gpt-6-astra）。选择层必须按基础 id 认账并原样放行基础 id——
+    // （qoder-max）。选择层必须按基础 id 认账并原样放行基础 id——
     // effort 走 DSH 自己的 reasoningEffort 字段，不经过这一层，所以这里返回
     // 的 modelId 就是基础 id，不带任何 [后缀]。
-    const codex = { presetId: 'acp-codex', models: [{ id: 'gpt-6-astra[low]' }, { id: 'gpt-6-astra[high]' }] }
-    const decision = decideSelection(codex, { provider: 'acp:acp-codex', model: 'gpt-6-astra' })
+    const efforted = { presetId: 'acp-qoder', models: [{ id: 'qoder-max[low]' }, { id: 'qoder-max[high]' }] }
+    const decision = decideSelection(efforted, { provider: 'acp:acp-qoder', model: 'qoder-max' })
     expect(decision.kind).toBe('own')
-    if (decision.kind === 'own') expect(decision.modelId).toBe('gpt-6-astra')
+    if (decision.kind === 'own') expect(decision.modelId).toBe('qoder-max')
   })
 
   it('matches a suffixed pick to its base entry, serving the declared wire id', () => {
     // 一个仍带 [后缀] 的旧选择（或 host default）也要认账：按基础 id 对上声明项，
     // 返回声明的那条带后缀的 wire id——agent 只认它。
-    const codex = { presetId: 'acp-codex', models: [{ id: 'gpt-6-astra[low]' }, { id: 'gpt-6-astra[high]' }] }
-    const decision = decideSelection(codex, { provider: 'acp:acp-codex', model: 'gpt-6-astra[high]' })
+    const efforted = { presetId: 'acp-qoder', models: [{ id: 'qoder-max[low]' }, { id: 'qoder-max[high]' }] }
+    const decision = decideSelection(efforted, { provider: 'acp:acp-qoder', model: 'qoder-max[high]' })
     expect(decision.kind).toBe('own')
-    if (decision.kind === 'own') expect(decision.modelId).toBe('gpt-6-astra[high]')
+    if (decision.kind === 'own') expect(decision.modelId).toBe('qoder-max[high]')
   })
 
   it('强度走会话级选项的 agent：选档后 modelId 仍是裸 id，不拼 [后缀]', () => {
@@ -162,8 +162,8 @@ describe('decideSelection', () => {
   })
 
   it('still refuses a base model the preset never advertised at any effort', () => {
-    const codex = { presetId: 'acp-codex', models: [{ id: 'gpt-6-astra[low]' }, { id: 'gpt-6-astra[high]' }] }
-    const decision = decideSelection(codex, { provider: 'acp:acp-codex', model: 'gpt-9-unknown' })
+    const efforted = { presetId: 'acp-qoder', models: [{ id: 'qoder-max[low]' }, { id: 'qoder-max[high]' }] }
+    const decision = decideSelection(efforted, { provider: 'acp:acp-qoder', model: 'qoder-unknown' })
     expect(decision.kind).toBe('refuse')
   })
 })

@@ -33,15 +33,15 @@ describe('decidePresetFollow — a preset pick selects its first model', () => {
     // Effort publishers declare base[effort] ids while the picker collapses
     // them to the base; overwriting the user's own base pick with the first
     // suffixed id would silently change the effort they meant to leave open.
-    const CODEX = { presetId: 'acp-codex', models: [{ id: 'gpt-6-astra[low]' }, { id: 'gpt-6-astra[high]' }] }
-    expect(decidePresetFollow(CODEX, { provider: 'acp:acp-codex', model: 'gpt-6-astra' })).toEqual({ kind: 'keep' })
+    const EFFORTED = { presetId: 'acp-qoder', models: [{ id: 'qoder-max[low]' }, { id: 'qoder-max[high]' }] }
+    expect(decidePresetFollow(EFFORTED, { provider: 'acp:acp-qoder', model: 'qoder-max' })).toEqual({ kind: 'keep' })
   })
 
   it('overwrites a pending pick the preset cannot serve', () => {
     // A native pick, or another preset's model, older than the preset choice:
     // the preset pick is the newer intent, and leaving the stale one pending
     // would refuse the next turn for a wish the user has already replaced.
-    expect(decidePresetFollow(CURSOR, { provider: 'acp:acp-codex', model: 'gpt-6' })).toEqual({ kind: 'write', modelId: 'cursor-4.7' })
+    expect(decidePresetFollow(CURSOR, { provider: 'acp:acp-qoder', model: 'qoder-max' })).toEqual({ kind: 'write', modelId: 'cursor-4.7' })
     expect(decidePresetFollow(CURSOR, { provider: 'deepseek', model: 'deepseek-chat' })).toEqual({ kind: 'write', modelId: 'cursor-4.7' })
   })
 })
@@ -58,13 +58,13 @@ describe('decideModelFollow — a model pick follows its preset', () => {
   })
 
   it('does nothing once the session is no longer on this preset', () => {
-    expect(decideModelFollow(CURSOR, { provider: 'acp:acp-codex', model: 'gpt-6' }, 'acp-codex'))
+    expect(decideModelFollow(CURSOR, { provider: 'acp:acp-qoder', model: 'qoder-max' }, 'acp-qoder'))
       .toEqual({ kind: 'none' })
   })
 
   it('switches in place when the session is still blank', () => {
-    expect(decideModelFollow(CURSOR, { provider: 'acp:acp-codex', model: 'gpt-6' }, 'acp-cursor'))
-      .toEqual({ kind: 'switch', target: 'acp-codex' })
+    expect(decideModelFollow(CURSOR, { provider: 'acp:acp-qoder', model: 'qoder-max' }, 'acp-cursor'))
+      .toEqual({ kind: 'switch', target: 'acp-qoder' })
   })
 
   it('calls a started session locked instead of planning a fork that cannot take the preset', () => {
@@ -73,8 +73,8 @@ describe('decideModelFollow — a model pick follows its preset', () => {
     // fork is created, then select fails with "This session has already
     // started". Planning one anyway strands an empty copy beside a refused
     // pick, so the started case is reported locked and the turn refuses.
-    expect(decideModelFollow(CURSOR, { provider: 'acp:acp-codex', model: 'gpt-6' }, 'acp-cursor', true))
-      .toEqual({ kind: 'locked', target: 'acp-codex' })
+    expect(decideModelFollow(CURSOR, { provider: 'acp:acp-qoder', model: 'qoder-max' }, 'acp-cursor', true))
+      .toEqual({ kind: 'locked', target: 'acp-qoder' })
   })
 })
 
@@ -103,7 +103,7 @@ function services(overrides: {
     },
   }
   const agent = { id: 's1', session }
-  const mounted = overrides.mounted ?? ['acp-cursor', 'acp-codex']
+  const mounted = overrides.mounted ?? ['acp-cursor', 'acp-qoder']
   const services: FollowServices = {
     projections: (_session, key) => {
       if (key === 'turnBoundary') {
@@ -162,13 +162,13 @@ describe('followPresetSelection — the write that lands on the session', () => 
 })
 
 describe('followModelSelection — the move that lands on the session', () => {
-  const pick = { provider: 'acp:acp-codex', model: 'gpt-6' }
+  const pick = { provider: 'acp:acp-qoder', model: 'qoder-max' }
 
   it('selects the target preset on a blank session', async () => {
     const fixture = services({ currentPreset: 'acp-cursor' })
     await followModelSelection(fixture.services, 'acp-cursor', pick, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
     expect(fixture.selected).toHaveLength(1)
-    expect(fixture.selected[0]![1]).toBe('acp-codex')
+    expect(fixture.selected[0]![1]).toBe('acp-qoder')
     expect(fixture.forks).toEqual([])
   })
 
@@ -189,6 +189,6 @@ describe('followModelSelection — the move that lands on the session', () => {
     await followModelSelection(fixture.services, 'acp-cursor', pick, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
     expect(fixture.selected).toEqual([])
     expect(fixture.forks).toEqual([])
-    expect(fixture.reports.join('\n')).toContain('acp-codex')
+    expect(fixture.reports.join('\n')).toContain('acp-qoder')
   })
 })

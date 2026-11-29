@@ -122,14 +122,14 @@ describe('强度标签只写强度本身', () => {
     expect(effortLabelOf('weird-mode')).toBe('Weird-mode')
   })
 
-  it('codex 那 46 个组合归并后，每一档的标签里不再带模型名', () => {
+  it('一组带强度的组合归并后，每一档的标签里不再带模型名', () => {
     const models = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'].map(level => ({
-      id: `gpt-6.1-sol[${level}]`,
-      name: `6.1 Sol (${level})`,
+      id: `demo-model[${level}]`,
+      name: `Demo Model (${level})`,
     }))
     const collapsed = collapseEffortModels(models)
     expect(collapsed).toHaveLength(1)
-    expect(collapsed[0]?.displayName).toBe('6.1 Sol')
+    expect(collapsed[0]?.displayName).toBe('Demo Model')
     expect(collapsed[0]?.efforts?.map(effort => effort.name)).toEqual(['Low', 'Medium', 'High', 'xHigh', 'Max', 'Ultra'])
     // wire id 仍是一字不差的组合 id（选择要能拼回去）。
     expect(collapsed[0]?.efforts?.map(effort => effort.wireId)).toEqual(models.map(model => model.id))

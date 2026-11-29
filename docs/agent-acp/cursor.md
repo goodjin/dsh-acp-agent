@@ -3,10 +3,11 @@
 > 核对时间：2026-09-14（2026-10-13 复核接入状态；2026-10-21/22 补核子代理能力、模型选择与扩展方法）
 > 来源：官方文档 <https://cursor.com/docs/cli/acp.md> + **本机实机探测**（`cursor-agent-sea` 构建 2026.10.01-e373342，已完成登录）
 > 状态：**已实现，已实测。** cursor dialect（`src/dialects/cursor.ts`）与 `acp-cursor` 预设行已落地并有测试覆盖；authenticate 前置、权限请求 id=0、原生子代理帧与模型配置项都在客户端里处理掉了。
+> 变更（2026-11-29）：codex 已从本插件独立出去（自成一个插件，直连 HTTP），本仓不再有 codex 方言，也不再有 `acp-codex` 预设行与 codex 配额接口。下文 2026-09/10 的实测记录含 codex，保留作历史。
 
 ## 一句话结论
 
-Cursor 的帧形状**最接近 codex**：工具名在 `kind`、输出在 `rawOutput`。但它有两条别家没有的东西——**必须先 `authenticate` 才能建会话**，以及**权限请求的 id 是 0**。后者足以让「按 id 判断是否为请求」的代码漏掉它，然后挂死。
+Cursor 的帧形状**最接近当初的 codex**（codex 已独立成插件，下面的对照保留作历史）：工具名在 `kind`、输出在 `rawOutput`。但它有两条别家没有的东西——**必须先 `authenticate` 才能建会话**，以及**权限请求的 id 是 0**。后者足以让「按 id 判断是否为请求」的代码漏掉它，然后挂死。
 
 子代理上它的做法也独一份：**能力要发在 `clientCapabilities._meta.subagents`**；同一次委派会**发两遍**（`task` 工具调用 + 原生 `subagent_spawned`），工具调用在派发瞬间就报 `completed`，真正的完成信号是原生 `subagent_state_update`。
 

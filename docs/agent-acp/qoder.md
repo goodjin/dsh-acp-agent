@@ -2,13 +2,14 @@
 
 > 核对时间：2026-10-20
 > 来源：官方文档 <https://docs.qoder.com/zh/cli/acp>、<https://docs.qoder.cn/cli/acp>（CN 站，含 PAT 无头认证）、<https://docs.qoder.cn/cli/cli-reference>、<https://docs.qoder.cn/cli/settings-reference>、<https://docs.qoder.cn/cli/installation> + **本机实机探测**（qoder-cli-cn 1.1.6，已完成 `qoderclicn login`）
+> 变更（2026-11-29）：codex 已从本插件独立出去（自成一个插件，直连 HTTP），本仓不再有 codex 方言，也不再有 `acp-codex` 预设行与 codex 配额接口。下文 2026-09/10 的实测记录含 codex，保留作历史。
 > 状态：**已实现，已实测。** qoder dialect（`src/dialects/qoder.ts`）与 `acp-qoder` 预设行已落地；协议形状、工具投影、权限应答、取消、图像、新会话回放、**模型选择（session/set_config_option）**、**会话恢复（session/resume）** 都跑过真回合，`live.spec.ts` 的 8 个 Qoder 用例全部通过（2026-10-20）。
 
 ## 一句话结论
 
 Qoder **不开源**，但**官方支持 ACP**：`qoderclicn --acp`（国际版 `qodercli --acp`）把 CLI 变成 stdio 上的 JSON-RPC 服务，这是唯一受支持的接入方式。
 
-帧形状**最接近 Cursor / codex**：工具名在 `_meta.qoder.toolName`，输出在 `rawOutput` 或 `_meta.terminal_output.data`，权限请求的 id 是 **0**。和 Cursor 不同的是，**认证不是硬门槛**：CLI 登录过之后 `session/new` 直接成功，反而主动调 `authenticate` 会偶发挂满超时。
+帧形状**最接近 Cursor**（当初的 codex 也接近，已独立成插件）：工具名在 `_meta.qoder.toolName`，输出在 `rawOutput` 或 `_meta.terminal_output.data`，权限请求的 id 是 **0**。和 Cursor 不同的是，**认证不是硬门槛**：CLI 登录过之后 `session/new` 直接成功，反而主动调 `authenticate` 会偶发挂满超时。
 
 ## 开源与安装
 
@@ -275,7 +276,7 @@ Qoder 执行长工具（下载/构建/测试）期间**一个 ACP 帧都不发**
 5. **按需认证**：`authenticateMethodIdFrom` + `authenticateOnDemand` + `sessionNeedsAuthenticate`
 6. **权限请求工具名**：`readPermissionToolName` 读 `_meta.qoder.toolName`
 7. **权限 id=0**：客户端本来就按 `typeof id === 'number'` 判断，无需改动，但测试必须钉住
-8. **模型选择走 `session/set_config_option`**（runner 对 `modelVia: 'config_option'` 方言按变更应用，失败归入回合错误分类）；`session/prompt` 的自创 `modelId` 参数仅保留给旧方言（claude/codex 未迁移，行为不变）
+8. **模型选择走 `session/set_config_option`**（runner 对 `modelVia: 'config_option'` 方言按变更应用，失败归入回合错误分类）；`session/prompt` 的自创 `modelId` 参数仅保留给旧方言（未迁移的方言行为不变）
 9. **会话恢复**：runner 的 `resumeOf` 端口 + resume-先行-回退；factory `deps.resumeOf` 穿透；宿主 journal 待接（见上节）
 
 ## 证据

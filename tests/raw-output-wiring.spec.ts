@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { AcpFrame } from '../src/index.ts'
-import { codexDialect } from '../src/index.ts'
+import { qoderDialect } from '../src/index.ts'
 import { AcpTurnRunner } from '../src/runner.ts'
 import type { AcpClientPort } from '../src/runner.ts'
 import type { StepDecisionLike } from '../src/dispatch.ts'
@@ -65,7 +65,7 @@ describe('未知输出块接线（run）', () => {
   it('连续同类帧成一块、被正文打断、回合末封块；块的时机在打断帧之前', async () => {
     const client = fakeClient()
     const { turn, writes } = turnOf()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
     const running = runner.run(DECISION, turn as never)
     await new Promise(resolve => { setTimeout(resolve, 0) })
 
@@ -84,7 +84,7 @@ describe('未知输出块接线（run）', () => {
   it('应答与审批帧夹在中间不闭段', async () => {
     const client = fakeClient()
     const { turn, writes } = turnOf()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
     const running = runner.run(DECISION, turn as never)
     await new Promise(resolve => { setTimeout(resolve, 0) })
 
@@ -111,7 +111,7 @@ describe('未知输出块接线（run）', () => {
         return writes.length
       },
     }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
     const running = runner.run(DECISION, turn as never)
     await new Promise(resolve => { setTimeout(resolve, 0) })
     client.deliver(parentUpdate({ sessionUpdate: 'mystery_update', a: 1 }))
@@ -124,7 +124,7 @@ describe('未知输出块接线（遥测汇总）', () => {
   it('遥测帧不在中途出块，回合末按种类汇总', async () => {
     const client = fakeClient()
     const { turn, writes } = turnOf()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
     const running = runner.run(DECISION, turn as never)
     await new Promise(resolve => { setTimeout(resolve, 0) })
 
@@ -170,7 +170,7 @@ describe('未知输出块接线（子会话）', () => {
       appendParent(_parent, type) { parentEvents.push(type) },
       emitChildStream(child, frame) { emitted.push({ childId: child.id, type: String(frame['type']) }) },
     }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect, subagents: host })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect, subagents: host })
     const running = runner.run(DECISION, turn as never)
     await new Promise(resolve => { setTimeout(resolve, 0) })
 

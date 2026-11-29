@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { claudeDialect, codexDialect, cursorDialect } from '../src/index.ts'
+import { claudeDialect, cursorDialect, qoderDialect } from '../src/index.ts'
 import { makeSessionFactory } from '../src/factory.ts'
 import { Config as EntryConfig } from '../src/entry.ts'
 import type { AcpTransport } from '../src/index.ts'
@@ -21,7 +21,7 @@ const CONFIG: PresetConfig = {
   presets: {
     'acp-cursor': { agent: 'cursor', url: 'ws://127.0.0.1:2419', model: 'cursor-4.7' },
     'acp-claude': { agent: 'claude', command: 'claude-agent-acp', mode: 'default' },
-    'acp-codex': { agent: 'codex', command: 'codex-acp' },
+    'acp-qoder': { agent: 'qoder', command: 'qoder' },
   },
 }
 
@@ -32,7 +32,7 @@ describe('makeSessionFactory', () => {
     const factory = makeSessionFactory(CONFIG, deps)
     expect(factory.dialectFor('acp-cursor', CONFIG.presets['acp-cursor']!)).toBe(cursorDialect)
     expect(factory.dialectFor('acp-claude', CONFIG.presets['acp-claude']!)).toBe(claudeDialect)
-    expect(factory.dialectFor('acp-codex', CONFIG.presets['acp-codex']!)).toBe(codexDialect)
+    expect(factory.dialectFor('acp-qoder', CONFIG.presets['acp-qoder']!)).toBe(qoderDialect)
   })
 
   it('does not open zcode as an ACP process', async () => {
@@ -248,8 +248,8 @@ describe('看门狗时限经过宿主配置校验', () => {
     // 静默消失，网关退回默认的 120000——「超时时间不准」的根源。列了字段
     // 还不够，值必须一路留到建预设的地方。
     const preset = EntryConfig({
-      presetId: 'acp-codex',
-      agent: 'codex',
+      presetId: 'acp-qoder',
+      agent: 'qoder',
       stallMs: 300_000,
       totalMs: 3_600_000,
       warnMs: 60_000,
@@ -264,7 +264,7 @@ describe('看门狗时限经过宿主配置校验', () => {
   })
 
   it('旧行里的 answerTimeoutMs 别名同样保留', () => {
-    const preset = EntryConfig({ presetId: 'acp-codex', agent: 'codex', answerTimeoutMs: 600_000 })
+    const preset = EntryConfig({ presetId: 'acp-qoder', agent: 'qoder', answerTimeoutMs: 600_000 })
     expect(preset.answerTimeoutMs).toBe(600_000)
   })
 })
@@ -289,10 +289,9 @@ describe('拉起外部 agent 时补齐 ACP 所需的参数', () => {
       .toEqual(['acp', '--trust'])
   })
 
-  it('claude 与 codex 的二进制本身就是 ACP 服务，不加参数', async () => {
-    // claude-agent-acp / codex-acp 启动即服务；给它们加参数反而会启动错的东西。
+  it('claude 的二进制本身就是 ACP 服务，不加参数', async () => {
+    // claude-agent-acp 启动即服务；给它加参数反而会启动错的东西。
     expect(await spawnArgvOf({ presets: { 'acp-claude': { agent: 'claude' } } }, 'acp-claude')).toEqual([])
-    expect(await spawnArgvOf({ presets: { 'acp-codex': { agent: 'codex' } } }, 'acp-codex')).toEqual([])
   })
 
   it('子进程开在这次给出的项目目录，预设上写死的目录不另算', async () => {
@@ -301,10 +300,10 @@ describe('拉起外部 agent 时补齐 ACP 所需的参数', () => {
     const binary = recordingCwd()
     const project = mkdtempSync(join(tmpdir(), 'acp-agent-project-'))
     const factory = makeSessionFactory(
-      { presets: { 'acp-codex': { agent: 'codex', command: binary.command, cwd: '/Users/good/Documents/deepseek-harness' } } },
+      { presets: { 'acp-qoder': { agent: 'qoder', command: binary.command, cwd: '/Users/good/Documents/deepseek-harness' } } },
       deps,
     )
-    const session = await factory.open('acp-codex', { cwd: project })
+    const session = await factory.open('acp-qoder', { cwd: project })
     const dead = new Promise<void>(resolve => { session.onDead(() => { resolve() }) })
     await session.run(
       { kind: 'enter', messages: [] },
@@ -316,10 +315,10 @@ describe('拉起外部 agent 时补齐 ACP 所需的参数', () => {
 
   it('没有给出项目目录就拒绝打开，不会落到本进程的目录', async () => {
     const factory = makeSessionFactory(
-      { presets: { 'acp-codex': { agent: 'codex', command: 'codex-acp' } } },
+      { presets: { 'acp-qoder': { agent: 'qoder', command: 'qoder' } } },
       deps,
     )
-    await expect(factory.open('acp-codex', { cwd: '' })).rejects.toThrow(/没有工作区/)
+    await expect(factory.open('acp-qoder', { cwd: '' })).rejects.toThrow(/没有工作区/)
   })
 
   it('配置显式写了参数时以配置为准，不再补默认值', async () => {
