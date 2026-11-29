@@ -145,7 +145,10 @@ reported as a yellow "part of the list could not be understood" line, not as a c
 The panel's status bar also names a wrap that is not in place (`missing:<method>`,
 `overridden:<method>`) instead of pretending it works.
 
-Restoring: untick it, or **Restore all** in the panel, or delete that file — no restart needed.
+Restoring: untick it, or **Restore all** in the panel — both take effect at once. Deleting that
+file also works, but the send gate keeps an in-memory snapshot: a deletion reaches it at the next
+disk read (opening this settings page, pressing **Reload**, or restarting), with no extra file
+watching on purpose.
 Hiding a provider does not clear the per-model choices underneath it, so lifting the provider
 gives you back exactly the model-level list you had. Individual models hidden while their
 provider stays listed keep showing up as *rows* on the Settings → Models cards (that list is
