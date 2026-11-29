@@ -1,0 +1,194 @@
+/*
+ * The「屏蔽提供方与模型」settings section.
+ *
+ * Same shell-derived rules as the other section css: only --dsw-* tokens, so the
+ * section follows the active theme. One card per key-backed provider; the
+ * provider checkbox hides the whole provider, the model checkboxes hide single
+ * routes underneath it.
+ */
+
+.root {
+  font-family: var(--dsw-font-family);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.intro {
+  margin: 0;
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* One line per self-check result; the tone decides the color, so a red bar and
+   a yellow bar read differently at a glance. */
+.line {
+  margin: 0;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: var(--dsw-radius-sm);
+  border: 1px solid transparent;
+}
+
+.lineError {
+  composes: line;
+  color: var(--dsw-alias-state-error-primary);
+  border-color: var(--dsw-alias-state-error-primary);
+}
+
+.lineWarn {
+  composes: line;
+  color: var(--dsw-alias-label-secondary);
+  border-color: var(--dsw-alias-border-l3);
+}
+
+.lineOk {
+  composes: line;
+  color: var(--dsw-alias-label-secondary);
+  border-color: var(--dsw-alias-border-l3);
+}
+
+.lineNeutral {
+  composes: line;
+  color: var(--dsw-alias-label-caption);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.summary {
+  flex: 1;
+  min-width: 160px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+
+.action {
+  appearance: none;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+
+.action:hover:not(:disabled) {
+  border-color: var(--dsw-alias-border-l4);
+}
+
+.action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 「全部恢复」的确认态：不可撤销的一步，颜色先表明分量。 */
+.actionDanger {
+  composes: action;
+  border-color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.state {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dsw-alias-label-caption);
+}
+
+.providers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.provider {
+  border: 1px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-settings-card-fill);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.toggle input {
+  cursor: pointer;
+}
+
+.name {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.route {
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+  font-family: var(--dsw-font-family-mono, monospace);
+}
+
+.note {
+  margin: 0;
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+}
+
+.models {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* 提供方整个被屏蔽时，下面的逐模型勾选被覆盖：整体压暗，和可用的状态一眼可分。 */
+.models[data-disabled] {
+  opacity: 0.5;
+}
+
+.models li {
+  min-width: 0;
+}
+
+.modelId {
+  color: var(--dsw-alias-label-caption);
+  font-size: 12px;
+  font-family: var(--dsw-font-family-mono, monospace);
+}

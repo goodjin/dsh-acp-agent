@@ -28,6 +28,7 @@ import type { QuotaPillServices } from './quota-pill.ts'
 import { refreshGlobalCatalogSnapshot } from './model-refresh.ts'
 import { registerInterruptedTurnRecovery } from './interrupted-turn-recovery.ts'
 import { SELECTION_ROUTE_PATH, registerAcpSelectionSection } from './acp-selection-section.tsx'
+import { MODEL_BLOCK_ROUTE_PATH, registerModelBlockSection } from './model-block-section.tsx'
 import { createElement } from 'react'
 import { AgentSwitchHandoverCard, agentSwitchHandoverDefinition, registerAgentSwitchHandoverSurface } from './handover-card.ts'
 import { registerLostInputSurface } from './lost-input.ts'
@@ -220,6 +221,21 @@ export function apply(ctx: any, _config: unknown, log?: Log): () => void {
     return () => {}
   }, say)
 
+  // Settings section「屏蔽提供方与模型」: hide key-backed providers/models on this
+  // machine. Separate from the ACP whitelist above — this one is about providers
+  // the host itself routes (API keys), and its hiding is enforced on the send
+  // path by the host row's `llm.prepareCall` wrap.
+  safeRegister('model block section', () => {
+    const slots = (ctx as { slots: unknown }).slots
+    const face: Record<string, unknown> = { t }
+    face.readBlock = readModelBlockOf
+    face.saveBlock = saveModelBlockOf
+    face.refreshGlobalCatalog = () => { refreshGlobalCatalogSnapshot(() => ctx.get('modelDirectories')) }
+    registerModelBlockSection(slots as never, face as never, () => t('acpVisibility.title'))
+
+    return () => {}
+  }, say)
+
   return () => {}
 }
 
@@ -244,6 +260,32 @@ async function saveSelectionOf(preset: string, ids: readonly string[] | undefine
     body: JSON.stringify(body),
   })
   if (!res.ok) throw new Error(`保存失败（${String(res.status)}）`)
+}
+
+/**
+ * 读 `/acp-agent/model-block`（GET）：未过滤的提供方/模型清单 + 屏蔽名单 + 宿主
+ * 自检。坏情况都折成 reject（section 接住显示重试行），从不让设置段整个崩。
+ */
+async function readModelBlockOf(): Promise<unknown> {
+  const res = await fetch(MODEL_BLOCK_ROUTE_PATH, { headers: { accept: 'application/json' } })
+  return await res.json()
+}
+
+/**
+ * POST `/acp-agent/model-block`：一个动作（`set-provider` / `set-model` /
+ * `reset` / `reload`）。宿主回 200 + JSON，`ok:false` 由面板折成状态条。
+ */
+async function saveModelBlockOf(payload: Record<string, unknown>): Promise<unknown> {
+  const res = await fetch(MODEL_BLOCK_ROUTE_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const body = await res.json()
+  if (body !== null && typeof body === 'object' && (body as { ok?: unknown }).ok !== true) {
+    throw new Error(`${String((body as { code?: unknown }).code ?? 'failed')}: ${String((body as { error?: unknown }).error ?? '')}`)
+  }
+  return body
 }
 
 function catalogReaderOf(ctx: ClientPanelContext): (() => Promise<unknown>) | undefined {

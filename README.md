@@ -115,6 +115,41 @@ by probing whether a quota route existed. Two gates now stand in front of that: 
 above, and `tests/entry-loadability.spec.ts`, which imports every host entry with a real
 `node` (no transform) before a change can ship.
 
+## Hiding providers and models (API-key side only)
+
+Settings → **Hide providers and models** (`acp-agent-model-block`, the row below "acp-agent").
+It lists the providers the host can route with an API key — the pi-ai set plus DeepSeek's own
+key provider — and nothing else: the ACP / Codex / WorkBuddy / Qoder rows register adapters,
+never configurable providers, so they are not listed here and keep using their own sections.
+The account-login entry (`deepseek-account`) is left out too: it has no key to hide and is
+turned off by logging out.
+
+Hiding does two separate things, and only the pair is worth anything:
+
+* **Not shown.** The host wraps `llm.listProviders`, `llm.listConfigurableProviders` and
+  `llm.listModels`, so a hidden provider or model disappears from the composer seat, the
+  `/model` popup, the role/subagent model pickers and the Settings → Models provider cards.
+* **Not callable.** DSH does not validate the model on the send path (`requireModel` is only
+  reached from `selectModel`), so hiding alone would still send. The host also wraps
+  `llm.prepareCall` — the one point every model call passes — and refuses there with
+  `Blocked on this machine: … Settings → Hide providers and models`. The turn ends with that
+  message and an `UNKNOWN` code label next to it (the turn/end payload carries no UI language,
+  which is why the message names the way back in both Chinese and English).
+
+The list lives on the host at `${DSH_HOME}/model-block/blocked.json` (written atomically), so it
+survives a browser switch. Toggling applies immediately: the catalog snapshot is re-published,
+`prepareCall` reads the new list on the next step. A file that cannot be read degrades to
+**nothing hidden** — never to an empty catalog — and the panel shows a red line saying so. The
+panel's status bar also names a wrap that is not in place (`missing:<method>`,
+`overridden:<method>`) instead of pretending it works.
+
+Restoring: untick it, or **Restore all** in the panel, or delete that file — no restart needed.
+Hiding a provider does not clear the per-model choices underneath it, so lifting the provider
+gives you back exactly the model-level list you had. Individual models hidden while their
+provider stays listed keep showing up as *rows* on the Settings → Models cards (that list is
+config-layer, not the model catalog); the hiding is visible in the pickers, the subagent tools
+and the send gate.
+
 ## 0.3.0 — what moved out
 
 Generic conversation-area UI moved to [`@goodjin2/dsh-chat-area`](https://github.com/acp-agent/dsh-chat-area)

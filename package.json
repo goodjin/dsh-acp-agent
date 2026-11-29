@@ -71,6 +71,14 @@
       "types": "./src/selection-route.ts",
       "default": "./lib/src/selection-route.js"
     },
+    "./model-block": {
+      "types": "./src/model-block.ts",
+      "default": "./lib/src/model-block.js"
+    },
+    "./model-block-route": {
+      "types": "./src/model-block-route.ts",
+      "default": "./lib/src/model-block-route.js"
+    },
     "./client": {
       "types": "./src/client/index.ts",
       "default": "./lib/client.js"
