@@ -2,13 +2,13 @@
  * Driving one session's turns against a real ACP agent.
  *
  * The session is opened once and reused. `session/new` is expensive (codex and
- * cursor both load a model catalogue and probe their environment during it), and a
+ * grok both load a model catalogue and probe their environment during it), and a
  * DSH session is long-lived, so re-opening per turn would make every turn pay a
  * setup cost the agent already paid.
  */
 
 import type { AcpFrame } from '../src/index.ts'
-import { claudeDialect, cursorDialect, qoderDialect } from '../src/index.ts'
+import { claudeDialect, codexDialect, cursorDialect, grokDialect, qoderDialect } from '../src/index.ts'
 import { describe, expect, it } from 'vitest'
 import { AcpTurnRunner } from '../src/runner.ts'
 import type { AcpClientPort } from '../src/runner.ts'
@@ -74,10 +74,10 @@ describe('AcpTurnRunner', () => {
     // because the agents disagree on where the list lives.
     const seen: unknown[] = []
     const client = fakeClient()
-    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: cursorDialect, onModels: models => { seen.push(models) } })
+    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: grokDialect, onModels: models => { seen.push(models) } })
       .run(DECISION, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
 
-    // fakeClient answers session/new with an availableModels list.
+    // fakeClient answers session/new with grok-shaped availableModels.
     expect(seen).toEqual([[{ id: 'm1', name: 'M1' }]])
   })
 
@@ -91,7 +91,7 @@ describe('AcpTurnRunner', () => {
       if (method === 'session/new') return { sessionId: 's1' }
       return { stopReason: 'end_turn' }
     }
-    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: cursorDialect, onModels: models => { seen.push(models) } })
+    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: grokDialect, onModels: models => { seen.push(models) } })
       .run(DECISION, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
 
     expect(seen).toEqual([[]])
@@ -209,6 +209,23 @@ describe('AcpTurnRunner', () => {
     expect(air).toEqual({ version: 1, capabilities: ['nativeSubagentSessions', 'asyncTasks'] })
   })
 
+  it('codex declares terminal_output_delta, without which the AIR contract drops command output', async () => {
+    // Measured 2026-11-01 against codex-acp 2.5.0: a client that declares
+    // `_meta.jetbrains.air` (DSH does, for the subagent draft) is routed into
+    // the AIR tool-call contract, where the completed frame carries no
+    // `rawOutput` — the result is delivered as `_meta.terminal_output_delta`
+    // chunks, and only to clients that declared that key. Without the
+    // declaration every codex tool output arrives empty (live failure:
+    // `toolOutputs.join('')` lost ACP_LIVE_OK on the 2.5.0 handshake).
+    const client = fakeClient()
+    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+      .run(DECISION, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
+
+    const init = client.calls.find(call => call.method === 'initialize')!
+    const capabilities = (init.params as { clientCapabilities: { _meta?: Record<string, unknown> } }).clientCapabilities
+    expect(capabilities._meta?.['terminal_output_delta']).toBe(true)
+  })
+
   it('agents whose output path is untouched do not declare terminal_output_delta', async () => {
     // The key is a codex-acp contract: declaring it to every agent would be an
     // unmeasured handshake change. qoder keeps its own terminal channel and
@@ -250,18 +267,18 @@ describe('AcpTurnRunner', () => {
     // The session's own selection is what the user picked for this
     // conversation; the configured default is only the preset's fallback.
     const client = fakeClient()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', modelId: 'cursor-4.7' })
-    await runner.run(DECISION, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'cursor-4.6' })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', modelId: 'grok-4.7' })
+    await runner.run(DECISION, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'grok-4.6' })
     const prompt = client.calls.find(call => call.method === 'session/prompt')!
-    expect((prompt.params as { modelId?: string }).modelId).toBe('cursor-4.6')
+    expect((prompt.params as { modelId?: string }).modelId).toBe('grok-4.6')
   })
 
   it('keeps the configured default when the turn names no model', async () => {
     const client = fakeClient()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', modelId: 'cursor-4.7' })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', modelId: 'grok-4.7' })
     await runner.run(DECISION, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
     const prompt = client.calls.find(call => call.method === 'session/prompt')!
-    expect((prompt.params as { modelId?: string }).modelId).toBe('cursor-4.7')
+    expect((prompt.params as { modelId?: string }).modelId).toBe('grok-4.7')
   })
 
   it('applies a config-option dialect’s pick through session/set_config_option before the prompt', async () => {
@@ -391,25 +408,25 @@ describe('AcpTurnRunner', () => {
   })
 
   it('re-reads the catalog after a fresh open whose list cannot serve the session pick', async () => {
-    // the agent's serve, 2026-11-13 20:57 (unified.jsonl): the serve spawned for
+    // grok agent serve, 2026-11-13 20:57 (unified.jsonl): the serve spawned for
     // the reattach turn booted with no auth token yet and answered session/new
-    // with its 2-model fallback (cursor-4.6/cursor-4.5); the turn refused the
-    // session's cursor-4.7 pick at that instant, and the serve's own recovery
+    // with its 2-model fallback (grok-4.6/grok-4.5); the turn refused the
+    // session's grok-4.7 pick at that instant, and the serve's own recovery
     // landed nine seconds after spawn — after the runner had already judged
     // the list. An open whose report cannot serve the configured pick is worth
     // one more read before the gate refuses, because a boot-fallback report
     // and a genuinely removed model look identical in that one reply.
     const fallback = {
       sessionId: 'boot',
-      models: { availableModels: [{ modelId: 'cursor-4.6' }, { modelId: 'cursor-4.5' }] },
-      configOptions: [{ id: 'model', category: 'model', currentValue: 'cursor-4.6',
-        options: [{ value: 'cursor-4.6', name: 'Cursor 4.6' }, { value: 'cursor-4.5', name: 'Cursor 4.5' }] }],
+      models: { availableModels: [{ modelId: 'grok-4.6' }, { modelId: 'grok-4.5' }] },
+      configOptions: [{ id: 'model', category: 'model', currentValue: 'grok-4.6',
+        options: [{ value: 'grok-4.6', name: 'Grok 4.6' }, { value: 'grok-4.5', name: 'Grok 4.5' }] }],
     }
     const recovered = {
       sessionId: 's1',
-      models: { availableModels: [{ modelId: 'cursor-4.7' }, { modelId: 'cursor-4.6' }] },
-      configOptions: [{ id: 'model', category: 'model', currentValue: 'cursor-4.7',
-        options: [{ value: 'cursor-4.7', name: 'Cursor 4.7' }, { value: 'cursor-4.6', name: 'Cursor 4.6' }] }],
+      models: { availableModels: [{ modelId: 'grok-4.7' }, { modelId: 'grok-4.6' }] },
+      configOptions: [{ id: 'model', category: 'model', currentValue: 'grok-4.7',
+        options: [{ value: 'grok-4.7', name: 'Grok 4.7' }, { value: 'grok-4.6', name: 'Grok 4.6' }] }],
     }
     const client = fakeClient()
     let news = 0
@@ -420,18 +437,18 @@ describe('AcpTurnRunner', () => {
       return {}
     }
     const runner = new AcpTurnRunner(client, {
-      cwd: '/tmp', dialect: cursorDialect, modelId: 'cursor-4.7',
+      cwd: '/tmp', dialect: grokDialect, modelId: 'grok-4.7',
       openCatalogReread: { attempts: 2, waitMs: 1 },
     })
     const result = await runner.run(DECISION, {
-      sessionId: 'dsh-1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'cursor-4.7',
+      sessionId: 'dsh-1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'grok-4.7',
     })
 
     expect(result.end.kind).not.toBe('error')
     expect(client.calls.filter(call => call.method === 'session/new')).toHaveLength(2)
     const write = client.calls.find(call => call.method === 'session/set_config_option')
     expect(write).toBeDefined()
-    expect(write!.params).toEqual({ sessionId: 's1', configId: 'model', value: 'cursor-4.7' })
+    expect(write!.params).toEqual({ sessionId: 's1', configId: 'model', value: 'grok-4.7' })
     expect((client.calls.find(call => call.method === 'session/prompt')!.params as { sessionId?: string }).sessionId)
       .toBe('s1')
   })
@@ -442,9 +459,9 @@ describe('AcpTurnRunner', () => {
     // before — the same local refusal, with the picker's fresh list on screen.
     const stale = {
       sessionId: 'boot',
-      models: { availableModels: [{ modelId: 'cursor-4.6' }, { modelId: 'cursor-4.5' }] },
-      configOptions: [{ id: 'model', category: 'model', currentValue: 'cursor-4.6',
-        options: [{ value: 'cursor-4.6', name: 'Cursor 4.6' }, { value: 'cursor-4.5', name: 'Cursor 4.5' }] }],
+      models: { availableModels: [{ modelId: 'grok-4.6' }, { modelId: 'grok-4.5' }] },
+      configOptions: [{ id: 'model', category: 'model', currentValue: 'grok-4.6',
+        options: [{ value: 'grok-4.6', name: 'Grok 4.6' }, { value: 'grok-4.5', name: 'Grok 4.5' }] }],
     }
     const client = fakeClient()
     client.request = async (method, params) => {
@@ -454,18 +471,18 @@ describe('AcpTurnRunner', () => {
       return {}
     }
     const runner = new AcpTurnRunner(client, {
-      cwd: '/tmp', dialect: cursorDialect, modelId: 'cursor-4.7',
+      cwd: '/tmp', dialect: grokDialect, modelId: 'grok-4.7',
       openCatalogReread: { attempts: 2, waitMs: 1 },
     })
     const result = await runner.run(DECISION, {
-      sessionId: 'dsh-1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'cursor-4.7',
+      sessionId: 'dsh-1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'grok-4.7',
     })
 
     expect(client.calls.filter(call => call.method === 'session/new')).toHaveLength(3)
     expect(result.end.kind).toBe('error')
     const error = (result.end as { error: { code: string; message: string } }).error
     expect(error.code).toBe('ACP_INTERNAL')
-    expect(error.message).toContain('cursor-4.7')
+    expect(error.message).toContain('grok-4.7')
     expect(error.message).toContain('重新选择')
     expect(client.calls.some(call => call.method === 'session/set_config_option')).toBe(false)
     expect(client.calls.some(call => call.method === 'session/prompt')).toBe(false)
@@ -477,14 +494,14 @@ describe('AcpTurnRunner', () => {
     // on the journaled id — a fresh open here would throw away the conversation
     // the reattach just restored.
     const fallback = {
-      models: { availableModels: [{ modelId: 'glm-5.2' }] },
-      configOptions: [{ id: 'model', category: 'model', currentValue: 'glm-5.2',
-        options: [{ value: 'glm-5.2', name: 'GLM 5.2' }] }],
+      models: { availableModels: [{ modelId: 'grok-4.6' }] },
+      configOptions: [{ id: 'model', category: 'model', currentValue: 'grok-4.6',
+        options: [{ value: 'grok-4.6', name: 'Grok 4.6' }] }],
     }
     const recovered = {
-      models: { availableModels: [{ modelId: 'glm-5.3' }, { modelId: 'glm-5.2' }] },
-      configOptions: [{ id: 'model', category: 'model', currentValue: 'glm-5.3',
-        options: [{ value: 'glm-5.3', name: 'GLM 5.3' }, { value: 'glm-5.2', name: 'GLM 5.2' }] }],
+      models: { availableModels: [{ modelId: 'grok-4.7' }, { modelId: 'grok-4.6' }] },
+      configOptions: [{ id: 'model', category: 'model', currentValue: 'grok-4.7',
+        options: [{ value: 'grok-4.7', name: 'Grok 4.7' }, { value: 'grok-4.6', name: 'Grok 4.6' }] }],
     }
     const client = fakeClient()
     let resumes = 0
@@ -495,19 +512,19 @@ describe('AcpTurnRunner', () => {
       return {}
     }
     const runner = new AcpTurnRunner(client, {
-      cwd: '/tmp', dialect: qoderDialect, modelId: 'glm-5.3',
+      cwd: '/tmp', dialect: grokDialect, modelId: 'grok-4.7',
       resumeOf: dshSessionId => dshSessionId === 'dsh-1' ? 'ext-1' : undefined,
       openCatalogReread: { attempts: 2, waitMs: 1 },
     })
     const result = await runner.run(DECISION, {
-      sessionId: 'dsh-1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'glm-5.3',
+      sessionId: 'dsh-1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'grok-4.7',
     })
 
     expect(result.end.kind).not.toBe('error')
     expect(client.calls.filter(call => call.method === 'session/resume')).toHaveLength(2)
     expect(client.calls.filter(call => call.method === 'session/new')).toHaveLength(0)
     expect(client.calls.find(call => call.method === 'session/set_config_option')!.params)
-      .toEqual({ sessionId: 'ext-1', configId: 'model', value: 'glm-5.3' })
+      .toEqual({ sessionId: 'ext-1', configId: 'model', value: 'grok-4.7' })
     expect((client.calls.find(call => call.method === 'session/prompt')!.params as { sessionId?: string }).sessionId)
       .toBe('ext-1')
   })
@@ -539,8 +556,160 @@ describe('AcpTurnRunner', () => {
     expect(values).toEqual(['gmodel', 'auto'])
   })
 
+  it('codex sends the combined pick through session/set_model, ahead of the prompt', async () => {
+    // codex's config-option model selector accepts only the bare id; the
+    // picker's value carries the effort (`gpt-6-astra[high]`). The legacy
+    // set_model method takes exactly that value, and the prompt must not get
+    // a param codex ignores.
+    const client = fakeClient()
+    client.request = async (method, params) => {
+      client.calls.push({ method, params })
+      if (method === 'session/new') {
+        return { sessionId: 's1', models: { availableModels: [{ modelId: 'gpt-6-astra[high]', name: 'GPT-6-Astra' }] } }
+      }
+      if (method === 'session/prompt') return { stopReason: 'end_turn' }
+      return {}
+    }
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    await runner.run(DECISION, {
+      sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'gpt-6-astra[high]',
+    })
+
+    const order = client.calls.map(call => call.method)
+    expect(order).toContain('session/set_model')
+    expect(order.indexOf('session/set_model')).toBeLessThan(order.indexOf('session/prompt'))
+    expect(client.calls.find(call => call.method === 'session/set_model')!.params)
+      .toEqual({ sessionId: 's1', modelId: 'gpt-6-astra[high]' })
+    expect((client.calls.find(call => call.method === 'session/prompt')!.params as { modelId?: string }).modelId)
+      .toBeUndefined()
+  })
+
+  it('ends a codex turn whose model the agent no longer lists with a re-select message', async () => {
+    // codex set_model answers an id outside availableModels with an opaque
+    // -32603 "Unknown model …" (live probe 2026-10-22). Sending the session's
+    // stale pick only buys that; end locally and let the user pick from the
+    // list session/new just reported.
+    const client = fakeClient()
+    client.request = async (method, params) => {
+      client.calls.push({ method, params })
+      if (method === 'session/new') {
+        return { sessionId: 's1', models: { availableModels: [
+          { modelId: 'gpt-6-astra[low]', name: 'GPT-6-Astra' },
+          { modelId: 'gpt-6-astra[high]', name: 'GPT-6-Astra' },
+        ] } }
+      }
+      if (method === 'session/prompt') return { stopReason: 'end_turn' }
+      return {}
+    }
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const result = await runner.run(DECISION, {
+      sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'gpt-6-astra[ultra]',
+    })
+
+    expect(result.end.kind).toBe('error')
+    const error = (result.end as { error: { code: string; message: string } }).error
+    expect(error.code).toBe('ACP_INTERNAL')
+    expect(error.message).toContain('gpt-6-astra[ultra]')
+    expect(error.message).toContain('重新选择')
+    expect(client.calls.some(call => call.method === 'session/set_model')).toBe(false)
+    expect(client.calls.some(call => call.method === 'session/prompt')).toBe(false)
+  })
+
+  it('asks for an effort when a codex pick names only the base model', async () => {
+    // The catalog collapses codex's per-effort ids into one base row and lets
+    // the effort ride separately; a pick that carries no effort reaches
+    // set_model as the bare base, which codex rejects ("Expected:
+    // modelId[effort]", live probe 2026-10-22). That is not a stale model, so
+    // the message names the missing effort instead.
+    const client = fakeClient()
+    client.request = async (method, params) => {
+      client.calls.push({ method, params })
+      if (method === 'session/new') {
+        return { sessionId: 's1', models: { availableModels: [
+          { modelId: 'gpt-6-astra[low]', name: 'GPT-6-Astra' },
+          { modelId: 'gpt-6-astra[high]', name: 'GPT-6-Astra' },
+        ] } }
+      }
+      if (method === 'session/prompt') return { stopReason: 'end_turn' }
+      return {}
+    }
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const result = await runner.run(DECISION, {
+      sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'gpt-6-astra',
+    })
+
+    expect(result.end.kind).toBe('error')
+    const error = (result.end as { error: { code: string; message: string } }).error
+    expect(error.code).toBe('ACP_INTERNAL')
+    expect(error.message).toContain('gpt-6-astra')
+    expect(error.message).toContain('推理档位')
+    expect(client.calls.some(call => call.method === 'session/set_model')).toBe(false)
+    expect(client.calls.some(call => call.method === 'session/prompt')).toBe(false)
+  })
+
+  it('writes the picked effort into the model id an agent serves that way', async () => {
+    // codex publishes one wire id per effort ('gpt-6-astra[xhigh]') and refuses
+    // the bare base ("Expected: modelId[effort]", live probe 2026-10-23). The
+    // picker sends the base plus the effort separately, so the runner has to
+    // put the two back together before the write — otherwise the agent is asked
+    // for a model it cannot accept (desktop session 633df594, 2026-10-23:
+    // the same turn failed twice, once with the effort and once without).
+    const client = fakeClient()
+    client.request = async (method, params) => {
+      client.calls.push({ method, params })
+      if (method === 'session/new') {
+        return { sessionId: 's1', models: { availableModels: [
+          { modelId: 'gpt-6-astra[low]', name: 'GPT-6-Astra' },
+          { modelId: 'gpt-6-astra[xhigh]', name: 'GPT-6-Astra' },
+        ] } }
+      }
+      if (method === 'session/prompt') return { stopReason: 'end_turn' }
+      return {}
+    }
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const result = await runner.run(DECISION, {
+      sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1,
+      modelId: 'gpt-6-astra', reasoningEffort: 'xhigh',
+    })
+
+    expect(result.end.kind).not.toBe('error')
+    expect(client.calls.find(call => call.method === 'session/set_model')!.params)
+      .toEqual({ sessionId: 's1', modelId: 'gpt-6-astra[xhigh]' })
+  })
+
+  it('falls back to the agent’s own current model when the pick names only the base', async () => {
+    // codex reports the model it is on as models.currentModelId
+    // ('gpt-6-astra[medium]', live probe 2026-10-23) — its own default,
+    // effort included. A pick that names the base and no effort means "the
+    // provider default", and that is exactly this id; sending the bare base
+    // instead only buys codex's "Expected: modelId[effort]".
+    const client = fakeClient()
+    client.request = async (method, params) => {
+      client.calls.push({ method, params })
+      if (method === 'session/new') {
+        return { sessionId: 's1', models: {
+          currentModelId: 'gpt-6-astra[medium]',
+          availableModels: [
+            { modelId: 'gpt-6-astra[low]', name: 'GPT-6-Astra' },
+            { modelId: 'gpt-6-astra[medium]', name: 'GPT-6-Astra' },
+          ],
+        } }
+      }
+      if (method === 'session/prompt') return { stopReason: 'end_turn' }
+      return {}
+    }
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const result = await runner.run(DECISION, {
+      sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1, modelId: 'gpt-6-astra',
+    })
+
+    expect(result.end.kind).not.toBe('error')
+    expect(client.calls.find(call => call.method === 'session/set_model')!.params)
+      .toEqual({ sessionId: 's1', modelId: 'gpt-6-astra[medium]' })
+  })
+
   it('writes the picked effort through the agent’s own effort option when the id cannot carry it', async () => {
-    // an agent that publishes bare model ids plus a separate reasoning_effort option
+    // grok publishes bare model ids plus a separate reasoning_effort option
     // (live probe 2026-10-23), so the effort travels on its own config option
     // rather than inside the model id.
     const client = fakeClient()
@@ -548,10 +717,10 @@ describe('AcpTurnRunner', () => {
       client.calls.push({ method, params })
       if (method === 'session/new') {
         return { sessionId: 's1',
-          models: { currentModelId: 'cursor-4.7', availableModels: [{ modelId: 'cursor-4.7', name: 'Cursor 4.7' }] },
+          models: { currentModelId: 'grok-4.7', availableModels: [{ modelId: 'grok-4.7', name: 'Grok 4.7' }] },
           configOptions: [
-            { id: 'model', category: 'model', currentValue: 'cursor-4.7',
-              options: [{ value: 'cursor-4.7', name: 'Cursor 4.7' }] },
+            { id: 'model', category: 'model', currentValue: 'grok-4.7',
+              options: [{ value: 'grok-4.7', name: 'Grok 4.7' }] },
             { id: 'reasoning_effort', category: 'thought_level', currentValue: 'high',
               options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] },
           ] }
@@ -559,16 +728,16 @@ describe('AcpTurnRunner', () => {
       if (method === 'session/prompt') return { stopReason: 'end_turn' }
       return {}
     }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: cursorDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: grokDialect })
     const result = await runner.run(DECISION, {
       sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1,
-      modelId: 'cursor-4.7', reasoningEffort: 'low',
+      modelId: 'grok-4.7', reasoningEffort: 'low',
     })
 
     expect(result.end.kind).not.toBe('error')
     const writes = client.calls.filter(call => call.method === 'session/set_config_option')
     expect(writes.map(call => call.params)).toEqual([
-      { sessionId: 's1', configId: 'model', value: 'cursor-4.7' },
+      { sessionId: 's1', configId: 'model', value: 'grok-4.7' },
       { sessionId: 's1', configId: 'reasoning_effort', value: 'low' },
     ])
     expect(client.calls.map(call => call.method).indexOf('session/set_config_option'))
@@ -653,7 +822,7 @@ describe('AcpTurnRunner', () => {
     const client = fakeClient()
     client.request = async (method, params) => {
       client.calls.push({ method, params })
-      if (method === 'session/new') throw new Error('acp agent cursor-4.7 could not run: spawn ENOENT')
+      if (method === 'session/new') throw new Error('acp agent grok-4.7 could not run: spawn ENOENT')
       return {}
     }
     const result = await new AcpTurnRunner(client, { cwd: '/tmp' }).run(DECISION, { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 })
@@ -678,7 +847,7 @@ describe('AcpTurnRunner', () => {
         return {}
       }, notify: () => {}, onFrame: handler => { emit = handler },
     }
-    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: cursorDialect }).run(DECISION, {
+    await new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect }).run(DECISION, {
       ...TURN({ reasoningDelta: (text: string) => order.push(text), textDelta: () => {}, toolBoundary: () => { order.push('sealed'); return 1 } }),
       write: events => { if (events.some(e => e.type === 'tool/call')) { order.push('tool'); announcements.push(...events.filter(e => e.type === 'assistant/message')) }; return 1 },
     })
@@ -814,9 +983,9 @@ describe('AcpTurnRunner — 工具声明超时的预算读数', () => {
     expect(readings[2]).toBeUndefined()
   })
 
-  it('字段名对不上或参数没带超时时没有预算（cursor 不读超时字段，qoder 的参数没带）', async () => {
+  it('字段名对不上或参数没带超时时没有预算（codex 认 timeoutMs，裸 timeout 不认）', async () => {
     for (const [dialect, args] of [
-      [cursorDialect, { command: 'x', timeout: 600_000 }],
+      [codexDialect, { command: 'x', timeout: 600_000 }],
       [qoderDialect, { command: 'x' }],
     ] as const) {
       const readings: (number | undefined)[] = []
@@ -1165,7 +1334,7 @@ describe('AcpTurnRunner — failed turns end with actionable error rows', () => 
     const client = fakeClient()
     client.request = async (method, params) => {
       client.calls.push({ method, params })
-      if (method === 'session/new') throw new Error('acp agent cursor-4.7 could not run: spawn ENOENT')
+      if (method === 'session/new') throw new Error('acp agent grok-4.7 could not run: spawn ENOENT')
       return {}
     }
     const result = await new AcpTurnRunner(client, { cwd: '/tmp' }).run(DECISION, TURN_OF('s1'))
@@ -1246,7 +1415,7 @@ describe('AcpTurnRunner — 外部 agent 自己的委托运行', () => {
     const client = fakeClient()
     let emit: (frame: AcpFrame) => void = () => {}
     client.onFrame = handler => { emit = handler }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
     client.request = async method => {
       if (method === 'session/new') return { sessionId: 's1', models: { availableModels: [] } }
       if (method === 'session/prompt') {
@@ -1292,25 +1461,23 @@ describe('promptDelivered — delivery means the request left', () => {
   })
 
   it('does not fire when the model pick is refused before the prompt', async () => {
-    // A pick the agent no longer offers is refused locally, before
-    // session/prompt. The question never reached the agent, so a caller
-    // anchoring its cursor here must keep it where it was — otherwise the
-    // retry silently loses it.
+    // codex refuses a stale set_model id locally, before session/prompt. The
+    // question never reached the agent, so a caller anchoring its cursor here
+    // must keep it where it was — otherwise the retry silently loses it.
     const client = fakeClient()
     client.request = async (method, params) => {
       client.calls.push({ method, params })
       if (method === 'session/new') {
-        return { sessionId: 's1', configOptions: [{ id: 'model', category: 'model',
-          options: [{ value: 'glm-5.2', name: 'GLM 5.2' }] }] }
+        return { sessionId: 's1', models: { availableModels: [{ modelId: 'gpt-6-astra[low]', name: 'GPT' }] } }
       }
       if (method === 'session/prompt') return { stopReason: 'end_turn' }
       return {}
     }
     const delivered: string[] = []
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
     const ended = await runner.run(DECISION, {
       ...TURN({}),
-      modelId: 'glm-9',
+      modelId: 'gpt-6-astra[ultra]',
       promptDelivered: () => { delivered.push('x') },
     })
     expect(ended.end.kind).toBe('error')

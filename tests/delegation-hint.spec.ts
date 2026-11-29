@@ -3,7 +3,7 @@
  *
  * 挂上 MCP 服务器（Task 7）之后，外部 agent 能看到 `delegate` 工具了，但它
  * 自己也还带着原生委派工具（codex 的 collab、claude 的 Task、cursor 的
- * task）——不点一句就默认用自家的。这一轮是「软」
+ * task、grok 的 spawn_subagent）——不点一句就默认用自家的。这一轮是「软」
  * 接管：不关原生工具，只在发给 agent 的 prompt 里带一句引导，让模型更可能
  * 选我们的。
  *

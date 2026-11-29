@@ -31,7 +31,7 @@ async function askPermission(answer: PermissionDecision | Error): Promise<unknow
   const transport = fakeTransport()
   const asked: unknown[] = []
   const factory = makeSessionFactory(
-    { presets: { 'acp-qoder': { agent: 'qoder', url: 'ws://127.0.0.1:2419/ws' } } },
+    { presets: { 'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419/ws' } } },
     {
       answerPermission: async request => {
         asked.push(request)
@@ -42,7 +42,7 @@ async function askPermission(answer: PermissionDecision | Error): Promise<unknow
     },
   )
   // Opening the session is what builds the client and connects the handler.
-  await factory.open('acp-qoder', { cwd: '/tmp' })
+  await factory.open('acp-grok', { cwd: '/tmp' })
 
   transport.push({
     jsonrpc: '2.0', id: 99, method: 'session/request_permission',

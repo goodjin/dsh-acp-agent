@@ -9,7 +9,7 @@
  *
  * 适配器层的行为已有 catalog-context-window.spec.ts 覆盖，但那一层只证明
  * 「清单里写了就交得出去」。清单本身漏写时，没有任何测试会红——codex / claude
- * / cursor / qoder-cn / doubao 这些 ACP 行就是这样漏下来的，每条都让
+ * / grok / cursor / qoder-cn / doubao 这些 ACP 行就是这样漏下来的，每条都让
  * 切到该行的模型直接失败。
  *
  * 所以这一层断言清单本身：每条模型行都声明了窗口，且是宿主认的正整数。
@@ -88,7 +88,9 @@ function declaredModelsByRow(): Map<string, DeclaredModel[]> {
  * 本仓的 ACP 模型行——每一条都要服务宿主压缩。
  */
 const AGENT_ROWS = [
+  'acp-codex',
   'acp-claude',
+  'acp-grok',
   'acp-cursor',
 ] as const
 
@@ -108,7 +110,7 @@ describe('声明清单的上下文窗口', () => {
     for (const row of AGENT_ROWS) {
       const models = rows.get(row) ?? []
       const adapter = catalogAdapter(
-        { presets: { [row]: { agent: 'claude', models: models.map(m => ({ ...m })) } } },
+        { presets: { [row]: { agent: 'codex', models: models.map(m => ({ ...m })) } } },
         { modelsOf: presetId => (presetId === row ? models.map(m => ({ ...m })) : []), dialectOf: () => undefined },
       )
       for (const model of models) {
@@ -141,19 +143,22 @@ describe('声明清单的上下文窗口', () => {
 })
 
 describe('折叠后的基座也带窗口', () => {
-  it('base[effort] 的行，选择器选的是基座，窗口要跟过去', async () => {
-    // 选择器把 base[effort] 压成一行，用户选的是基座 id；
+  it('codex 那种 base[effort] 的行，选择器选的是基座，窗口要跟过去', async () => {
+    // 选择器把 codex/claude 的 base[effort] 压成一行，用户选的是基座 id；
     // 宿主压缩拿的正是那个基座。窗口若只在带后缀的条目上，基座就没有窗口，
     // 切到它照样死在压缩那一步。
-    const models = [
-      { id: 'demo-model[low]', name: 'Demo Model', contextWindow: 272_000 },
-      { id: 'demo-model[high]', name: 'Demo Model', contextWindow: 272_000 },
-    ]
+    const rows = declaredModelsByRow()
+    const codex = rows.get('acp-codex') ?? []
+    const suffixed = codex.filter(model => model.id.includes('['))
+    expect(suffixed.length, 'codex 行应当有带 [effort] 后缀的模型').toBeGreaterThan(0)
     const adapter = catalogAdapter(
-      { presets: { 'acp-qoder': { agent: 'qoder', models: models.map(m => ({ ...m })) } } },
-      { modelsOf: () => models.map(m => ({ ...m })), dialectOf: () => undefined },
+      { presets: { 'acp-codex': { agent: 'codex', models: codex.map(m => ({ ...m })) } } },
+      { modelsOf: () => codex.map(m => ({ ...m })), dialectOf: () => undefined },
     )
-    const resolved = await adapter.resolveModel(providerRoute('acp-qoder'), 'demo-model')
-    expect(resolved.context, '基座没带上窗口').toEqual({ contextWindow: 272_000 })
+    for (const model of suffixed) {
+      const base = model.id.replace(/\[[^\]]+\]$/, '')
+      const resolved = await adapter.resolveModel(providerRoute('acp-codex'), base)
+      expect(resolved.context, `基座 ${base} 没带上窗口`).toEqual({ contextWindow: model.contextWindow })
+    }
   })
 })

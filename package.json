@@ -35,9 +35,17 @@
       "types": "./src/roster-filter.ts",
       "default": "./lib/src/roster-filter.js"
     },
+    "./codex-quota": {
+      "types": "./src/usage-codex.ts",
+      "default": "./lib/src/usage-codex.js"
+    },
     "./claude-quota": {
       "types": "./src/usage-claude.ts",
       "default": "./lib/src/usage-claude.js"
+    },
+    "./grok-quota": {
+      "types": "./src/grok-quota.ts",
+      "default": "./lib/src/grok-quota.js"
     },
     "./health": {
       "types": "./src/health.ts",

@@ -1,5 +1,5 @@
 /**
- * The gateway against the real claude binary.
+ * The gateway against the real codex binary.
  *
  * Skipped unless `ACP_AGENT_LIVE_ACP=1`: real binary, real model, real wall
  * clock. This is the acceptance gate for in-place answering: a foreign
@@ -15,11 +15,11 @@ import type { GatewayChunk } from '../src/gateway.ts'
 import type { PresetConfig } from '../src/registry.ts'
 
 const LIVE = process.env['ACP_AGENT_LIVE_ACP'] === '1'
-const CLAUDE_ACP = process.env['THREADHARBOR_CLAUDE_ACP'] ?? 'claude-agent-acp'
+const CODEX_ACP = process.env['THREADHARBOR_CODEX_ACP'] ?? '/Users/good/.local/bin/codex-acp'
 
 const CONFIG: PresetConfig = {
   presets: {
-    'acp-claude': { agent: 'claude', command: CLAUDE_ACP },
+    'acp-codex': { agent: 'codex', command: CODEX_ACP },
   },
 }
 
@@ -38,10 +38,10 @@ const assistant = (text: string) => ({
 
 async function answer(gate: GatewayConversations, messages: readonly unknown[]): Promise<{ text: string; finish: string }> {
   const chunks: GatewayChunk[] = []
-  await gate.answer('live-s1', 'acp-claude', {
+  await gate.answer('live-s1', 'acp-codex', {
     messages,
     position: { turn: 1, step: 1 },
-    modelId: 'default',
+    modelId: 'gpt-6-astra',
   }, { chunk: c => { chunks.push(c) } })
   const text = chunks.filter((c): c is Extract<GatewayChunk, { type: 'text-delta' }> => c.type === 'text-delta')
     .map(c => c.text).join('')
@@ -49,7 +49,7 @@ async function answer(gate: GatewayConversations, messages: readonly unknown[]):
   return { text, finish: JSON.stringify(finish?.reason ?? {}) }
 }
 
-describe.skipIf(!LIVE)('gateway against real claude', () => {
+describe.skipIf(!LIVE)('gateway against real codex', () => {
   it('answers in place, then answers the follow-up as an increment', async () => {
     const factory = makeSessionFactory(CONFIG, { answerPermission: async () => ({ outcome: 'allow' }) })
     const gate = new GatewayConversations(async (presetId, options) => await factory.open(presetId, {
@@ -81,7 +81,7 @@ describe.skipIf(!LIVE)('gateway against real claude', () => {
 
 describe.skipIf(!LIVE)('gateway against an unreachable backend', () => {
   it('stall ends the turn with a diagnostics package quoting the agent', async () => {
-    // 复现 2026-10-16 会话 423817a9 的形态：到后端的 TLS 握手被掐，agent
+    // 复现 2026-10-16 会话 423817a9 的形态：到后端的 TLS 握手被掐，codex
     // 在自己的重试循环里打转——进程活着、一帧不来、停止按了没反应。把代理
     // 指到 discard 端口制造同样的「连不上」，静默期限应自动收场并带诊断。
     process.env['HTTPS_PROXY'] = 'http://127.0.0.1:9'
@@ -101,10 +101,10 @@ describe.skipIf(!LIVE)('gateway against an unreachable backend', () => {
         () => ({ stallMs: 8_000, warnMs: 2_000, totalMs: 60_000, graceMs: 1_000 }),
       )
       const chunks: GatewayChunk[] = []
-      await gate.answer('live-dead', 'acp-claude', {
+      await gate.answer('live-dead', 'acp-codex', {
         messages: [user('这题不需要真的回答')],
         position: { turn: 1, step: 1 },
-        modelId: 'default',
+        modelId: 'gpt-6-astra',
       }, { chunk: c => { chunks.push(c) } })
       const finish = chunks.find(c => c.type === 'finish') as
         | { reason: { kind: string; failure?: { code?: string; message?: string } } }

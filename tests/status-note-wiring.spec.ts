@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { AcpFrame } from '../src/index.ts'
-import { qoderDialect } from '../src/index.ts'
+import { codexDialect } from '../src/index.ts'
 import { AcpTurnRunner } from '../src/runner.ts'
 import type { AcpClientPort } from '../src/runner.ts'
 import type { StepDecisionLike } from '../src/dispatch.ts'
@@ -66,11 +66,50 @@ function systemNotes(writes: Written[][]): string[] {
     })
 }
 
+const codexStatus = (status: Record<string, unknown>): AcpFrame =>
+  parentUpdate({ sessionUpdate: 'session_info_update', _meta: { codex: { threadStatus: status } } })
+
 describe('状态帧接线（run）', () => {
+  it('等待审批的状态写一条系统提示，重复上报不重复写', async () => {
+    const client = fakeClient()
+    const { turn, writes } = turnOf()
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const running = runner.run(DECISION, turn as never)
+    await new Promise(resolve => { setTimeout(resolve, 0) })
+
+    client.deliver(codexStatus({ type: 'active', activeFlags: ['waitingOnApproval'] }))
+    client.deliver(codexStatus({ type: 'active', activeFlags: ['waitingOnApproval'] }))
+    client.releaseReply()
+    await running
+
+    expect(systemNotes(writes)).toEqual(['codex 正在处理（等待审批）'])
+    expect(runner.lastStatusSnapshot()).toMatchObject({
+      key: 'codex:active:waitingOnApproval',
+      label: 'codex 正在处理（等待审批）',
+      working: true,
+    })
+  })
+
+  it('普通 active/idle 不写提示，但快照跟着走', async () => {
+    const client = fakeClient()
+    const { turn, writes } = turnOf()
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
+    const running = runner.run(DECISION, turn as never)
+    await new Promise(resolve => { setTimeout(resolve, 0) })
+
+    client.deliver(codexStatus({ type: 'active', activeFlags: [] }))
+    client.deliver(codexStatus({ type: 'idle' }))
+    client.releaseReply()
+    await running
+
+    expect(systemNotes(writes)).toEqual([])
+    expect(runner.lastStatusSnapshot()).toMatchObject({ key: 'codex:idle', working: false })
+  })
+
   it('模式切换写提示', async () => {
     const client = fakeClient()
     const { turn, writes } = turnOf()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
     const running = runner.run(DECISION, turn as never)
     await new Promise(resolve => { setTimeout(resolve, 0) })
 
@@ -84,7 +123,7 @@ describe('状态帧接线（run）', () => {
   it('压缩上下文更新快照（提示由原始输出卡片承担，不重复写系统提示）', async () => {
     const client = fakeClient()
     const { turn, writes } = turnOf()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
     const running = runner.run(DECISION, turn as never)
     await new Promise(resolve => { setTimeout(resolve, 0) })
 
@@ -101,11 +140,14 @@ describe('状态帧接线（run）', () => {
   it('子会话的状态帧不写父会话，也不改父会话快照', async () => {
     const client = fakeClient()
     const { turn, writes } = turnOf()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
     const running = runner.run(DECISION, turn as never)
     await new Promise(resolve => { setTimeout(resolve, 0) })
 
-    client.deliver(childUpdate({ sessionUpdate: 'compaction_update', status: 'in_progress' }))
+    client.deliver(childUpdate({
+      sessionUpdate: 'session_info_update',
+      _meta: { codex: { threadStatus: { type: 'active', activeFlags: ['waitingOnApproval'] } } },
+    }))
     client.releaseReply()
     await running
 
@@ -124,20 +166,20 @@ describe('状态帧接线（run）', () => {
         return 1
       },
     }
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
     const running = runner.run(DECISION, turn as never)
     await new Promise(resolve => { setTimeout(resolve, 0) })
 
-    client.deliver(parentUpdate({ sessionUpdate: 'current_mode_update', currentModeId: 'agent' }))
+    client.deliver(codexStatus({ type: 'active', activeFlags: ['waitingOnApproval'] }))
     client.releaseReply()
     await expect(running).resolves.toMatchObject({ end: { kind: 'completed' } })
-    expect(runner.lastStatusSnapshot()).toMatchObject({ key: 'mode:agent' })
+    expect(runner.lastStatusSnapshot()).toMatchObject({ key: 'codex:active:waitingOnApproval' })
   })
 
   it('外部会话 id 在开会话后可见（日志探针按它查）', async () => {
     const client = fakeClient()
     const { turn } = turnOf()
-    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: qoderDialect })
+    const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect })
     const running = runner.run(DECISION, turn as never)
     await new Promise(resolve => { setTimeout(resolve, 0) })
     expect(runner.externalSessionId()).toBe('ext1')

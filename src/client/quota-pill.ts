@@ -27,6 +27,9 @@ export type { QuotaLoginOffer } from './quota-login.ts'
 import { fallbackT, NAMESPACE } from './locales.ts'
 import type { RuntimeT } from './locales.ts'
 
+/** Codex（ChatGPT 套餐）宿主路由（见 dsh-preset-dispatch/codex-quota）。 */
+export const CODEX_QUOTA_ROUTE_PATH = '/acp-agent/codex/quota'
+
 /** Claude（Anthropic 官方订阅）宿主路由（见 dsh-preset-dispatch/claude-quota）。 */
 export const CLAUDE_QUOTA_ROUTE_PATH = '/acp-agent/claude/quota'
 
@@ -37,16 +40,26 @@ export const CLAUDE_QUOTA_ROUTE_PATH = '/acp-agent/claude/quota'
  */
 export interface QuotaPillSpec {
   /** 取值口径来源：决定文案命名空间与变色方向。 */
-  readonly provider: 'claude' | 'deepseek'
+  readonly provider: 'codex' | 'grok' | 'claude' | 'deepseek'
   /** 当前会话目录里的 provider id 在此列表内才渲染（如 `acp:acp-claude`；DeepSeek 同时认账号与 API Key 两条渠道）。 */
   readonly providerId: readonly string[]
-  /** 是否渲染积分胶囊（Claude/DeepSeek 有）。 */
+  /** 是否渲染积分胶囊（Codex/Claude/DeepSeek 有）。 */
   readonly showCredit: boolean
   /** 宿主路由路径；只有走路由取数的口径才有。DeepSeek 走 remote 余额接口，没有。 */
   readonly routePath?: string
   /** dock 条目 id 与顺序。 */
   readonly dockId: string
   readonly dockOrder: number
+}
+
+/** Codex 那套：按目录里的 provider id 认（gpt-* 这类 id 太通用，不按前缀）。 */
+export const CODEX_QUOTA_PILL_SPEC: QuotaPillSpec = {
+  provider: 'codex',
+  providerId: ['acp:acp-codex'],
+  showCredit: true,
+  routePath: CODEX_QUOTA_ROUTE_PATH,
+  dockId: 'acp-agent-codex-quota',
+  dockOrder: 12,
 }
 
 /** Claude 那套：按 provider id 认（模型 id 是 default/opus 这类通用别名）。 */
@@ -74,14 +87,31 @@ export const DEEPSEEK_QUOTA_PILL_SPEC: QuotaPillSpec = {
   dockOrder: 14,
 }
 
+/**
+ * Grok 那套：按目录里的 provider id 精确认（`acp:acp-grok`）。数据来自 grok-cli
+ * 自己的代理域（`/v1/billing?format=credits` 的周窗 + `/v1/user` 的档位），宿主侧
+ * 的 grok-quota 行把它们折成一条周窗——只有一个窗口，档位进悬停提示。
+ */
+export const GROK_QUOTA_PILL_SPEC: QuotaPillSpec = {
+  provider: 'grok',
+  providerId: ['acp:acp-grok'],
+  showCredit: false,
+  routePath: '/acp-agent/grok/quota',
+  dockId: 'acp-agent-grok-quota',
+  dockOrder: 15,
+}
+
 /** 全部口径：apply 按这张表各建一只轮询器、各挂一条 dock。 */
 export const QUOTA_PILL_SPECS: readonly QuotaPillSpec[] = [
+  CODEX_QUOTA_PILL_SPEC,
   CLAUDE_QUOTA_PILL_SPEC,
   DEEPSEEK_QUOTA_PILL_SPEC,
+  GROK_QUOTA_PILL_SPEC,
 ]
 
 /**
- * One consumed window as the host route forwards it. Claude carries a used
+ * One consumed window as the host route forwards it. Codex carries a used
+ * percent plus the window length（决定标签叫「5小时」还是「周」）; Claude a used
  * percent plus the raw credits——optional fields so one shape serves all.
  */
 export interface QuotaWindow {
@@ -90,6 +120,8 @@ export interface QuotaWindow {
   readonly total?: number
   /** Percent used: the higher, the redder. */
   readonly percent?: number
+  /** codex only: the window's length in seconds（≥3 天按「周」标）。 */
+  readonly windowSeconds?: number
   readonly resetAt?: number
 }
 
@@ -99,7 +131,7 @@ export interface QuotaWindows {
   readonly fiveHour?: QuotaWindow
   readonly weekly?: QuotaWindow
   /**
-   * 有积分套餐才带：Claude 是按量已用与上限，DeepSeek 是账户余额
+   * 有积分套餐才带：Codex 是余额，Claude 是按量已用与上限，DeepSeek 是账户余额
    * （recharge/bonus/extra 只进悬停明细：数字只认充值钱包的 CNY 合计，
    * 没有汇率就不该把别的币种瞎合并进来）。
    */
@@ -112,6 +144,8 @@ export interface QuotaWindows {
     /** 非 CNY 钱包的提示（预拼好的字符串，如「另有 $12.00」）；通常为空。 */
     readonly extra?: string
   }
+  /** 套餐档位（如 Grok 的 `SuperGrok`/`GrokPro`）；进悬停提示的第一句。 */
+  readonly tier?: string
 }
 
 /** The route's whole answer body. */
@@ -412,7 +446,7 @@ export function QuotaPillRow({ useQuota, useModelDirectory, useLogin, visible = 
       key: 'reset',
       style: { textAlign: 'center', opacity: 0.8, marginBottom: '2px' },
     }, formatResetLine(quota.fiveHour?.resetAt, t)),
-    ...windows.map(window => pillOf(window, t)),
+    ...windows.map(window => pillOf(window, t, spec, quota.tier)),
     ...(credit === undefined ? [] : [creditPillOf(credit, t, spec)]),
   )
 }
@@ -427,21 +461,22 @@ function formatResetLine(resetAt: number | undefined, t: RuntimeT): string | nul
   return resetAt === undefined ? null : t('quota.resetAt', { reset: formatReset(resetAt) })
 }
 
-/**
- * 文案命名空间：各家窗口标题各有一套（percent 口径在标题里写明）。
- *
- * 现行只有 Claude 报窗口（DeepSeek 只有积分胶囊，走不到这里），所以标题键
- * 一律是 Claude 那一套。
- */
-function titleKey(fiveHour: boolean): 'quota.claude.fiveHour.title' | 'quota.claude.weekly.title' {
+/** 文案命名空间：各家窗口标题各有一套（percent 口径在标题里写明）。 */
+function titleKey(provider: QuotaPillSpec['provider'], fiveHour: boolean):
+  | 'quota.claude.fiveHour.title'
+  | 'quota.claude.weekly.title'
+  | 'quota.codex.window.title'
+  | 'quota.grok.weekly.title' | 'quota.grok.weekly.title.tier' {
+  if (provider === 'codex') return 'quota.codex.window.title'
+  if (provider === 'grok') return 'quota.grok.weekly.title'
   return fiveHour ? 'quota.claude.fiveHour.title' : 'quota.claude.weekly.title'
 }
 
 /** One pill: icon + 「5小时 1%」，悬停给详情与重置时刻，按用量变色。 */
-export function pillOf(window: QuotaWindow, t: RuntimeT): ReactNode {
+export function pillOf(window: QuotaWindow, t: RuntimeT, spec: QuotaPillSpec, tier?: string): ReactNode {
   const fiveHour = window.kind === 'five-hour'
   const percent = window.percent ?? 0
-  // percent 是「已用」：越高越红。
+  // percent 是「已用」：越高越红（Codex / Claude / Grok 同此口径）。
   const tone = percent >= 80 ? 'danger' : percent >= 50 ? 'warn' : undefined
   const color = tone === 'danger'
     ? 'var(--dsw-static-red-500)'
@@ -449,7 +484,13 @@ export function pillOf(window: QuotaWindow, t: RuntimeT): ReactNode {
       ? 'var(--dsw-alias-state-warn-label)'
       : undefined
   const reset = window.resetAt === undefined ? '' : t('quota.resetAt', { reset: formatReset(window.resetAt) })
-  const title = t(titleKey(fiveHour), { percent: String(Math.round(percent)) }) + reset
+  const title = spec.provider === 'grok'
+    // Grok 的悬停第一句带档位（SuperGrok / GrokPro …）；档位没拿到就退回不带
+    // 档位的句子，宁缺毋滥——界面上不该出现「{tier}」这样的占位符。
+    ? (tier === undefined
+      ? t('quota.grok.weekly.title', { percent: String(Math.round(percent)) })
+      : t('quota.grok.weekly.title.tier', { tier, percent: String(Math.round(percent)) })) + reset
+    : t(titleKey(spec.provider, fiveHour), { percent: String(Math.round(percent)) }) + reset
   const label = t(fiveHour ? 'quota.fiveHour.label' : 'quota.weekly.label', { percent: String(Math.round(percent)) })
   return createElement('span', {
     key: window.kind,
@@ -471,13 +512,14 @@ export function pillOf(window: QuotaWindow, t: RuntimeT): ReactNode {
 }
 
 /**
- * 积分胶囊：Claude 是按量已用（「按量 4.5 / 100」），DeepSeek 是账户余额。
- * 文案命名空间跟 provider 走。
+ * 积分胶囊：Codex 是余额（「积分 0」），Claude 是按量已用
+ * （「按量 4.5 / 100」）。文案命名空间跟 provider 走。
  */
 function creditKeys(provider: QuotaPillSpec['provider']): {
-  credit: 'quota.claude.credit' | 'quota.deepseek.credit'
-  title: 'quota.claude.creditTitle' | 'quota.deepseek.creditTitle'
+  credit: 'quota.codex.credit' | 'quota.claude.credit' | 'quota.deepseek.credit'
+  title: 'quota.codex.creditTitle' | 'quota.claude.creditTitle' | 'quota.deepseek.creditTitle'
 } {
+  if (provider === 'codex') return { credit: 'quota.codex.credit', title: 'quota.codex.creditTitle' }
   if (provider === 'deepseek') return { credit: 'quota.deepseek.credit', title: 'quota.deepseek.creditTitle' }
   return { credit: 'quota.claude.credit', title: 'quota.claude.creditTitle' }
 }

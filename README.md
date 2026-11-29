@@ -2,12 +2,8 @@
 
 [English](README.md) | [中文](README.zh.md)
 
-A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that connects external coding agents to DSH's native session interface. Supports Claude, Cursor, and Qoder.
+A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that connects external coding agents to DSH's native session interface. Supports Codex, Claude, Grok, Cursor, and Qoder.
 
-> **Change (2026-11-29):** Codex now lives in its own plugin (it talks HTTP directly), so this
-> repo no longer ships a Codex dialect, the `acp-codex` preset row, or the Codex quota route.
-> The historical measurements below that mention Codex are kept as history.
->
 > **Change (2026-11-29):** The GLM (ZCode) and MiniMax model rows moved to their own plugins
 > (`dsh-zcode` / `dsh-minimax`). One provider can only have one adapter, so installing both
 > sides registers it twice: this repo's `acp-zcode` / `acp-minimax` preset rows, their two
@@ -27,13 +23,13 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin tha
 
 - **ACP agent framework** — transports (stdio, WebSocket), per-agent dialects, frame projection, terminal & file sub-protocols
 - **Preset dispatch** — registers external agents as DSH presets, takes over sessions, routes turns, handles model switching
-- **Quota endpoints** — host-side Claude quota route (credentials never leave the host process)
+- **Quota endpoints** — host-side Codex/Claude/Grok quota routes (credentials never leave the host process)
 - **Roster filter** — hides marked presets from the new-session picker
 - **Mermaid asset** — serves the Mermaid rendering runtime on demand
 
 **Browser side** (`./client` entry, auto-loaded by DSH Web via the `dsh.client` declaration):
 
-- **Quota pills** — the Claude (and DeepSeek account) pills under the composer, polling the host routes
+- **Quota pills** — the Codex/Claude/Grok pills under the composer, polling the host routes
 - **Model visibility panel** — settings section to hide providers and models from the pickers
 - **Model label** — the composer's model chip
 - **Switch feedback** — handover notice and switch progress bar when the conversation moves to a new session
@@ -89,7 +85,7 @@ above, and `tests/entry-loadability.spec.ts`, which imports every host entry wit
 
 Settings → **Hide providers and models** (`acp-agent-model-block`, the row below "acp-agent").
 It lists the providers the host can route with an API key — the pi-ai set plus DeepSeek's own
-key provider — and nothing else: the ACP / WorkBuddy / Qoder rows register adapters,
+key provider — and nothing else: the ACP / Codex / WorkBuddy / Qoder rows register adapters,
 never configurable providers, so they are not listed here and keep using their own sections.
 The account-login entry (`deepseek-account`) is left out too: it has no key to hide and is
 turned off by logging out.
@@ -168,7 +164,7 @@ Or add to your profile's `package.json`:
 }
 ```
 
-Then add the agent presets you want to your profile's `cordis.patch.yml`. This repo ships its own `cordis.patch.yml` with the two agent preset rows (claude / cursor), the browser-half roster row (`acp-agent-client`, a bare package-name row — DSH only treats rows named exactly that way as client entries), the host-side `roster-filter` / `claude-quota` mounts (moved here from the threadharbor umbrella in 2026-11), and the `health` self-report row. See the [installation guide](https://github.com/goodjin/acp-agent/blob/main/docs/install-plugins.zh.md) for details.
+Then add the agent presets you want to your profile's `cordis.patch.yml`. This repo ships its own `cordis.patch.yml` with the three agent preset rows (codex / claude / cursor), the browser-half roster row (`acp-agent-client`, a bare package-name row — DSH only treats rows named exactly that way as client entries), the host-side `roster-filter` / `codex-quota` / `claude-quota` mounts (moved here from the threadharbor umbrella in 2026-11), and the `health` self-report row. See the [installation guide](https://github.com/goodjin/acp-agent/blob/main/docs/install-plugins.zh.md) for details.
 
 ## Requirements
 

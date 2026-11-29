@@ -3,17 +3,16 @@
 > 核对时间：2026-09-14（2026-10-13 复核接入状态；2026-10-21/22 补核子代理能力、模型选择与扩展方法）
 > 来源：官方文档 <https://cursor.com/docs/cli/acp.md> + **本机实机探测**（`cursor-agent-sea` 构建 2026.10.01-e373342，已完成登录）
 > 状态：**已实现，已实测。** cursor dialect（`src/dialects/cursor.ts`）与 `acp-cursor` 预设行已落地并有测试覆盖；authenticate 前置、权限请求 id=0、原生子代理帧与模型配置项都在客户端里处理掉了。
-> 变更（2026-11-29）：codex 已从本插件独立出去（自成一个插件，直连 HTTP），本仓不再有 codex 方言，也不再有 `acp-codex` 预设行与 codex 配额接口。下文 2026-09/10 的实测记录含 codex，保留作历史。
 
 ## 一句话结论
 
-Cursor 的帧形状**最接近当初的 codex**（codex 已独立成插件，下面的对照保留作历史）：工具名在 `kind`、输出在 `rawOutput`。但它有两条别家没有的东西——**必须先 `authenticate` 才能建会话**，以及**权限请求的 id 是 0**。后者足以让「按 id 判断是否为请求」的代码漏掉它，然后挂死。
+Cursor 的帧形状**最接近 codex**：工具名在 `kind`、输出在 `rawOutput`。但它有两条别家没有的东西——**必须先 `authenticate` 才能建会话**，以及**权限请求的 id 是 0**。后者足以让「按 id 判断是否为请求」的代码漏掉它，然后挂死。
 
 子代理上它的做法也独一份：**能力要发在 `clientCapabilities._meta.subagents`**；同一次委派会**发两遍**（`task` 工具调用 + 原生 `subagent_spawned`），工具调用在派发瞬间就报 `completed`，真正的完成信号是原生 `subagent_state_update`。
 
 ## 装机器时的两个坑
 
-**（1）安装会覆盖 `~/.local/bin/agent`。** 官方安装脚本第 128 行 `rm -f ~/.local/bin/agent`。**接 Cursor 前必须先把可执行文件路径做成配置项**，不能依赖这个名字。
+**（1）安装会覆盖 `~/.local/bin/agent`。** 官方安装脚本第 128 行 `rm -f ~/.local/bin/agent`，而本项目的 grok agent 正通过这个链接提供（指向 `~/.grok/bin/agent`）。**接 Cursor 前必须先把可执行文件路径做成配置项**，不能依赖这个名字。
 
 **（2）二进制没有代码签名。** 安装包里的 `cursor-agent-sea` 完全未签名，macOS 会直接杀掉（退出码 137）。本地试跑要 `codesign --force --sign -` 补一个临时签名。官方正常安装不受影响，自建部署会踩到。
 
@@ -102,7 +101,7 @@ agent --auth-token "$CURSOR_AUTH_TOKEN" acp
                    { id: "model", category: "model", … } ] }
 ```
 
-**模型列表就在 `models.availableModels`，字段名与 codex 一致**（`modelId` / `name`）。实测 29 个，含 grok、claude、gpt、gemini 等多厂商——**注意 `modelId` 里带了参数后缀**，例如：
+**模型列表就在 `models.availableModels`，字段名与 grok / codex 一致**（`modelId` / `name`）。实测 29 个，含 grok、claude、gpt、gemini 等多厂商——**注意 `modelId` 里带了参数后缀**，例如：
 
 ```
 grok-4.7[context=256k,reasoning_effort=high,fast=true]
@@ -188,7 +187,7 @@ params.toolCall = { toolCallId, title, kind, status, content }
 两点要注意：
 
 - **`toolCall` 里没有 `name` 字段**，只有 `kind`。所以从权限请求里取工具名也要读 `kind`（本项目的 `claude` dialect 正是从 `toolCall.name` 取的，照抄会取空）。
-- `toolCall.content` 是**双层嵌套**的 `[{type:'content', content:{...}}]`，与 claude 同。
+- `toolCall.content` 是**双层嵌套**的 `[{type:'content', content:{...}}]`，与 grok / claude 同。
 
 **回应形状**（实测有效，回完回合正常走完）：
 
@@ -200,7 +199,7 @@ params.toolCall = { toolCallId, title, kind, status, content }
 
 实测 `session/prompt` 的响应只有 `{"stopReason": "end_turn"}`，**不带任何 usage**；更新帧的 `_meta` 里也没有。
 
-四家里 token 数来自 `session/prompt` 的响应（Qoder 报的是全 0，等于没报）。**Cursor 在 ACP 模式下拿不到用量**，界面上的 token 统计对 Cursor 会是空的。
+五家里只有 grok 通过更新帧报 token（Qoder 报的是全 0，等于没报）。**Cursor 在 ACP 模式下拿不到用量**，界面上的 token 统计对 Cursor 会是空的。
 
 ## 噪声帧
 

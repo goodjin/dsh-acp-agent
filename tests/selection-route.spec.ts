@@ -28,8 +28,8 @@ afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
 
 describe('selection 落盘路径', () => {
   it('按 scope 分开放，DSH_HOME 说了算', () => {
-    expect(selectionFilePath('acp-claude', { DSH_HOME: '/tmp/x' })).toBe('/tmp/x/acp-claude/selection.json')
-    expect(selectionFilePath('acp-cursor', { DSH_HOME: '/tmp/x' })).toBe('/tmp/x/acp-cursor/selection.json')
+    expect(selectionFilePath('acp-codex', { DSH_HOME: '/tmp/x' })).toBe('/tmp/x/acp-codex/selection.json')
+    expect(selectionFilePath('acp-grok', { DSH_HOME: '/tmp/x' })).toBe('/tmp/x/acp-grok/selection.json')
   })
 })
 
@@ -50,50 +50,50 @@ describe('applySelection 语义（正向白名单）', () => {
     expect(applySelection(models, ['a', 'zzz'])).toEqual([{ id: 'a' }])
   })
   it('旧「base[effort]」名单按 base id 归一，不误伤（迁移保护）', () => {
-    const efforted = [{ id: 'minimax-m2[low]' }, { id: 'minimax-m2[high]' }]
+    const efforted = [{ id: 'gpt-6.1-sol[low]' }, { id: 'gpt-6.1-sol[high]' }]
     // 历史落盘存的是 collapse 前的 base[effort] 形态；归一后整组 base 命中。
-    expect(applySelection(efforted, ['minimax-m2[low]'])).toEqual(efforted)
+    expect(applySelection(efforted, ['gpt-6.1-sol[low]'])).toEqual(efforted)
     // 同时新存的 base id 也照常命中。
-    expect(applySelection(efforted, ['minimax-m2'])).toEqual(efforted)
+    expect(applySelection(efforted, ['gpt-6.1-sol'])).toEqual(efforted)
   })
 })
 
 describe('读写与内存快照', () => {
   it('写进去能读回来，顺序照旧', async () => {
-    await writeSelection('acp-claude', ['claude-opus-4', 'qoder-turbo'], join(dir, 'claude.json'))
-    expect(await readSelection('acp-claude', join(dir, 'claude.json'))).toEqual(['claude-opus-4', 'qoder-turbo'])
+    await writeSelection('acp-codex', ['gpt-6.1-sol', 'qoder-turbo'], join(dir, 'codex.json'))
+    expect(await readSelection('acp-codex', join(dir, 'codex.json'))).toEqual(['gpt-6.1-sol', 'qoder-turbo'])
   })
   it('没勾过是 undefined', async () => {
-    expect(await readSelection('acp-cursor', join(dir, 'absent.json'))).toBeUndefined()
+    expect(await readSelection('acp-grok', join(dir, 'absent.json'))).toBeUndefined()
   })
   it('清掉之后回到 undefined', async () => {
-    const file = join(dir, 'cursor.json')
-    await writeSelection('acp-cursor', ['cursor-4.7'], file)
-    await clearSelection('acp-cursor', file)
-    expect(await readSelection('acp-cursor', file)).toBeUndefined()
+    const file = join(dir, 'grok.json')
+    await writeSelection('acp-grok', ['grok-4.7'], file)
+    await clearSelection('acp-grok', file)
+    expect(await readSelection('acp-grok', file)).toBeUndefined()
   })
   it('坏文件当没勾过，不崩', async () => {
     const { writeFile } = await import('node:fs/promises')
     const file = join(dir, 'bad.json')
     await writeFile(file, 'not json', 'utf8')
-    expect(await readSelection('acp-claude', file)).toBeUndefined()
+    expect(await readSelection('acp-codex', file)).toBeUndefined()
   })
   it('loadSelection / currentSelection：启动时读进快照', async () => {
-    await writeSelection('acp-claude', ['a'], join(dir, 'claude.json'))
+    await writeSelection('acp-codex', ['a'], join(dir, 'codex.json'))
     const env = { DSH_HOME: dir }
-    // 注意：writeSelection 用 join(dir,'claude.json')，但 loadSelection 走 DSH_HOME 默认路径，
+    // 注意：writeSelection 用 join(dir,'codex.json')，但 loadSelection 走 DSH_HOME 默认路径，
     // 所以这里直接写一个 DSH_HOME 布局的文件。
-    await writeSelection('acp-claude', ['b'], undefined, env)
-    const loaded = await loadSelection('acp-claude', env)
+    await writeSelection('acp-codex', ['b'], undefined, env)
+    const loaded = await loadSelection('acp-codex', env)
     expect(loaded).toEqual(['b'])
-    expect(currentSelection('acp-claude')).toEqual(['b'])
+    expect(currentSelection('acp-codex')).toEqual(['b'])
   })
   it('loadAllSelections：读全部内置 scope，无文件的不进 map', async () => {
     const env = { DSH_HOME: dir }
-    await writeSelection('acp-claude', ['x'], undefined, env)
+    await writeSelection('acp-codex', ['x'], undefined, env)
     await writeSelection('acp-cursor', ['y'], undefined, env)
     const all = await loadAllSelections(env)
-    expect(all.get('acp-claude')).toEqual(['x'])
+    expect(all.get('acp-codex')).toEqual(['x'])
     expect(all.get('acp-cursor')).toEqual(['y'])
     expect(all.has('acp-zcode')).toBe(false)
   })
@@ -122,17 +122,17 @@ describe('selection-route', () => {
     const { ctx, routes } = fakeHost()
     const config = {
       presets: {
-        'acp-claude': { agent: 'claude' },
-        'acp-cursor': { agent: 'cursor' },
+        'acp-codex': { agent: 'codex' },
+        'acp-grok': { agent: 'grok' },
       },
     }
     const written: { scope: string; ids: string[] }[] = []
     registerSelectionRoute(ctx, {
       configOf: () => config as never,
-      modelsOf: presetId => presetId === 'acp-claude'
-        ? [{ id: 'claude-opus-4[low]', name: 'Claude Opus 4 (low)' }, { id: 'claude-opus-4[high]', name: 'Claude Opus 4 (high)' }]
-        : presetId === 'acp-cursor'
-          ? [{ id: 'cursor-4.7', name: 'Cursor 4.7' }]
+      modelsOf: presetId => presetId === 'acp-codex'
+        ? [{ id: 'gpt-6.1-sol[low]', name: '6.1 Sol (low)' }, { id: 'gpt-6.1-sol[high]', name: '6.1 Sol (high)' }]
+        : presetId === 'acp-grok'
+          ? [{ id: 'grok-4.7', name: 'Grok 4.7' }]
           : [],
       persist: {
         write: async (scope, ids) => { written.push({ scope, ids: [...ids] }) },
@@ -142,20 +142,22 @@ describe('selection-route', () => {
     const handler = routes.get(SELECTION_ROUTE_PATH)
     expect(handler).toBeDefined()
 
-    // GET：列出全部内置 scope（两条：claude / cursor）；未配置清单的 preset 给空 models。
+    // GET：列出全部内置 scope（三条：codex / claude / cursor）；未配置清单的 preset 给空 models。
     const reply = await callJson(handler!, 'GET')
     expect(reply['ok']).toBe(true)
     const presets = reply['presets'] as { preset: string; models: { id: string }[]; name: string }[]
-    expect(presets.map(p => p.preset)).toEqual(['acp-claude', 'acp-cursor'])
-    const claude = presets.find(p => p.preset === 'acp-claude')
-    expect(claude?.models.map(m => m.id)).toEqual(['claude-opus-4[low]', 'claude-opus-4[high]'])
-    expect(claude?.name).toBe('Claude')
-    expect(presets.find(p => p.preset === 'acp-cursor')?.models.map(m => m.id)).toEqual(['cursor-4.7'])
+    expect(presets.map(p => p.preset)).toEqual(['acp-codex', 'acp-claude', 'acp-grok', 'acp-cursor'])
+    const codex = presets.find(p => p.preset === 'acp-codex')
+    expect(codex?.models.map(m => m.id)).toEqual(['gpt-6.1-sol[low]', 'gpt-6.1-sol[high]'])
+    expect(codex?.name).toBe('Codex')
+    expect(presets.find(p => p.preset === 'acp-grok')?.models.map(m => m.id)).toEqual(['grok-4.7'])
+    // 未配置清单的 preset（acp-claude 等）给空 models。
+    expect(presets.find(p => p.preset === 'acp-claude')?.models).toEqual([])
 
     // POST 保存子集
-    const post = await callJson(handler!, 'POST', { preset: 'acp-claude', ids: ['claude-opus-4[low]'] })
+    const post = await callJson(handler!, 'POST', { preset: 'acp-codex', ids: ['gpt-6.1-sol[low]'] })
     expect(post['ok']).toBe(true)
-    expect(written).toEqual([{ scope: 'acp-claude', ids: ['claude-opus-4[low]'] }])
+    expect(written).toEqual([{ scope: 'acp-codex', ids: ['gpt-6.1-sol[low]'] }])
   })
 
   it('POST 非本插件 preset → not-ours', async () => {
@@ -170,10 +172,10 @@ describe('selection-route', () => {
     const { ctx, routes } = fakeHost()
     let cleared = false
     registerSelectionRoute(ctx, {
-      configOf: () => ({ presets: { 'acp-cursor': { agent: 'cursor' } } }) as never,
+      configOf: () => ({ presets: { 'acp-grok': { agent: 'grok' } } }) as never,
       persist: { write: async () => {}, clear: async () => { cleared = true } },
     })
-    const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'POST', { preset: 'acp-cursor' })
+    const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'POST', { preset: 'acp-grok' })
     expect(reply['ok']).toBe(true)
     expect(cleared).toBe(true)
   })
@@ -183,17 +185,17 @@ describe('selection-route', () => {
     const written: { scope: string; ids: string[] }[] = []
     let cleared = false
     registerSelectionRoute(ctx, {
-      configOf: () => ({ presets: { 'acp-cursor': { agent: 'cursor' } } }) as never,
+      configOf: () => ({ presets: { 'acp-grok': { agent: 'grok' } } }) as never,
       persist: {
         write: async (scope, ids) => { written.push({ scope, ids: [...ids] }) },
         clear: async () => { cleared = true },
       },
     })
-    const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'POST', { preset: 'acp-cursor', ids: [] })
+    const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'POST', { preset: 'acp-grok', ids: [] })
     expect(reply['ok']).toBe(true)
     expect(reply['selected']).toEqual([])
     expect(cleared).toBe(false)
-    expect(written).toEqual([{ scope: 'acp-cursor', ids: [] }])
+    expect(written).toEqual([{ scope: 'acp-grok', ids: [] }])
   })
 
   it('apply 装载入口：挂上路由', () => {
@@ -217,10 +219,10 @@ describe('selection-route', () => {
     const env = { DSH_HOME: dir }
     // 内存快照（GET 同步读它）与落盘（验证真的写了 []）分离：persist 同时
     // 更新两者；落盘写到临时 DSH_HOME，不碰真实 ~/.dsh。
-    const snapshot = new Map<string, readonly string[]>([['acp-cursor', ['cursor-4.7']]])
-    await writeSelection('acp-cursor', ['cursor-4.7'], undefined, env)
+    const snapshot = new Map<string, readonly string[]>([['acp-grok', ['grok-4.7']]])
+    await writeSelection('acp-grok', ['grok-4.7'], undefined, env)
     const { ctx, routes } = fakeHost()
-    registerPresetConfig('acp-cursor', { agent: 'cursor', models: [{ id: 'cursor-4.7', name: 'Cursor 4.7' }] })
+    registerPresetConfig('acp-grok', { agent: 'grok', models: [{ id: 'grok-4.7', name: 'Grok 4.7' }] })
     registerSelectionRoute(ctx, {
       persist: {
         write: async (scope, ids) => {
@@ -237,48 +239,48 @@ describe('selection-route', () => {
     const handler = routes.get(SELECTION_ROUTE_PATH)!
     // 全选：GET 读回快照里的全选名单。
     let reply = await callJson(handler, 'GET')
-    let cursor = (reply['presets'] as { preset: string; selected: unknown }[]).find(p => p.preset === 'acp-cursor')
-    expect(cursor?.selected).toEqual(['cursor-4.7'])
+    let grok = (reply['presets'] as { preset: string; selected: unknown }[]).find(p => p.preset === 'acp-grok')
+    expect(grok?.selected).toEqual(['grok-4.7'])
     // 反选清空：POST ids:[] → 快照存 []，落盘写空名单。
-    await callJson(handler, 'POST', { preset: 'acp-cursor', ids: [] })
+    await callJson(handler, 'POST', { preset: 'acp-grok', ids: [] })
     reply = await callJson(handler, 'GET')
-    cursor = (reply['presets'] as { preset: string; selected: unknown }[]).find(p => p.preset === 'acp-cursor')
-    expect(cursor?.selected).toEqual([])
+    grok = (reply['presets'] as { preset: string; selected: unknown }[]).find(p => p.preset === 'acp-grok')
+    expect(grok?.selected).toEqual([])
     // applySelection([]) → 空清单（宿主据此隐藏该 preset 的 group）。
-    expect(applySelection([{ id: 'cursor-4.7' }], [])).toEqual([])
+    expect(applySelection([{ id: 'grok-4.7' }], [])).toEqual([])
     // 落盘文件真的是空名单 {"ids":[]}，不是被 clear 删掉（区分「清空」与「默认」）。
-    const text = await readSelection('acp-cursor', undefined, env)
+    const text = await readSelection('acp-grok', undefined, env)
     expect(text).toEqual([])
     await rm(dir, { recursive: true, force: true })
     clearPresetConfigs()
   })
 
-  // 回归（2026-11-27 实机）：GET 的默认 configOf 读不到 preset 配置时，各个
-  // preset 的 RAW 模型清单恒为空 → 设置段空小节、勾选落不了盘、picker 不
+  // 回归（2026-11-27 实机）：GET 的默认 configOf 读不到 preset 配置时，6 个
+  // preset 的 RAW 模型清单恒为空 → 设置段六个空小节、勾选落不了盘、picker 不
   // 屏蔽。根因是 selection-route 作为独立 loader 行拿不到宿主 preset 配置；
   // 修复走 presetConfigOf 注册表（preset 行挂载时注册）。这条测试不注入
   // configOf/modelsOf，专测默认路径：注册表有真实 config 时 GET 必须出非空清单。
   it('默认 configOf 从 presetConfigOf 注册表拼配置：GET 出非空 RAW 清单（防回归）', async () => {
     clearPresetConfigs()
-    registerPresetConfig('acp-claude', {
-      agent: 'claude',
-      models: [{ id: 'claude-opus-4[low]', name: 'Claude Opus 4 (low)' }, { id: 'claude-opus-4[high]', name: 'Claude Opus 4 (high)' }],
+    registerPresetConfig('acp-codex', {
+      agent: 'codex',
+      models: [{ id: 'gpt-6.1-sol[low]', name: '6.1 Sol (low)' }, { id: 'gpt-6.1-sol[high]', name: '6.1 Sol (high)' }],
     })
-    registerPresetConfig('acp-cursor', { agent: 'cursor', models: [{ id: 'cursor-4.7', name: 'Cursor 4.7' }] })
+    registerPresetConfig('acp-grok', { agent: 'grok', models: [{ id: 'grok-4.7', name: 'Grok 4.7' }] })
     const { ctx, routes } = fakeHost()
     // 不注入 configOf / modelsOf：走生产默认路径。
     registerSelectionRoute(ctx)
     const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'GET')
     expect(reply['ok']).toBe(true)
     const presets = reply['presets'] as { preset: string; models: { id: string }[] }[]
-    // 注册表里有的 preset 出非空清单；没注册的（acp-cursor 等）出空——诚实缺失。
-    // 清单按 base id 塌缩：声明的两个 `base[effort]` 变体合成一行 `claude-opus-4`，
+    // 注册表里有的 preset 出非空清单；没注册的（acp-claude 等）出空——诚实缺失。
+    // 清单按 base id 塌缩：codex 声明的两个 `base[effort]` 变体合成一行 `gpt-6.1-sol`，
     // 不把推理强度当独立模型列（修复「清单数量翻倍」）。
-    expect(presets.find(p => p.preset === 'acp-claude')?.models.map(m => m.id))
-      .toEqual(['claude-opus-4'])
-    expect(presets.find(p => p.preset === 'acp-cursor')?.models.map(m => m.id))
-      .toEqual(['cursor-4.7'])
-    expect(presets.find(p => p.preset === 'acp-zcode')).toBeUndefined()
+    expect(presets.find(p => p.preset === 'acp-codex')?.models.map(m => m.id))
+      .toEqual(['gpt-6.1-sol'])
+    expect(presets.find(p => p.preset === 'acp-grok')?.models.map(m => m.id))
+      .toEqual(['grok-4.7'])
+    expect(presets.find(p => p.preset === 'acp-claude')?.models).toEqual([])
     clearPresetConfigs()
   })
 
@@ -289,7 +291,7 @@ describe('selection-route', () => {
     const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'GET')
     expect(reply['ok']).toBe(true)
     const presets = reply['presets'] as { preset: string; models?: unknown }[]
-    expect(presets.map(p => p.preset)).toEqual(['acp-claude', 'acp-cursor'])
+    expect(presets.map(p => p.preset)).toEqual(['acp-codex', 'acp-claude', 'acp-grok', 'acp-cursor'])
     expect(presets.every(p => p.models === undefined || Array.isArray(p.models))).toBe(true)
   })
 })

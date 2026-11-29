@@ -9,10 +9,11 @@
  * prompt is ever sent, so nothing is spent and no conversation happens.
  *
  * The same three questions every time, whichever agent:
- * - **How is it reached?** A child process speaking ACP over stdio, with the
- *   arguments and the environment the shared spawn table says
- *   (`spawn-args.ts`) — the same ones the sessions use, or the probe would ask
- *   a different agent than the user's.
+ * - **How is it reached?** grok is a WebSocket server the transport starts and
+ *   owns (`grok agent serve`); everyone else is a child process speaking ACP
+ *   over stdio, with the arguments and the environment the shared spawn table
+ *   says (`spawn-args.ts`) — the same ones the sessions use, or the probe
+ *   would ask a different agent than the user's.
  * - **What if it needs a login?** Some agents refuse `session/new` until they
  *   are logged in. Qoder's refusal is the documented one ("Authentication
  *   required"); the probe answers it the way the runner does — authenticate on
@@ -35,7 +36,7 @@ import { acpInitializeParams } from './acp-handshake.ts'
 import type { AcpDialect } from './dialects/types.ts'
 import { dialectForAgent } from './dialect-registry.ts'
 import { stdioArgsFor, stdioEnvFor } from './spawn-args.ts'
-import { StdioAcpTransport } from './transport.ts'
+import { GrokServeTransport, StdioAcpTransport } from './transport.ts'
 import type { AcpTransport } from './transport.ts'
 import type { ReportedModel } from './catalog-registration.ts'
 
@@ -159,7 +160,7 @@ export async function probeAcpModels(options: AcpProbeOptions): Promise<readonly
   try {
     transport = await (options.createTransport !== undefined
       ? options.createTransport({ command: options.command, cwd, args, env })
-      : transportFor(options.command, cwd, args, env))
+      : transportFor(options.agent, options.command, cwd, args, env))
   } catch (error) {
     throw new AcpProbeError('spawn-failed', `could not start ${options.command}: ${messageOf(error)}`, login)
   }
@@ -178,12 +179,18 @@ export async function probeAcpModels(options: AcpProbeOptions): Promise<readonly
 }
 
 /** The transport one agent is reached over. */
-function transportFor(
+async function transportFor(
+  agent: string,
   command: string,
   cwd: string,
   args: readonly string[],
   env: NodeJS.ProcessEnv | undefined,
-): AcpTransport {
+): Promise<AcpTransport> {
+  if (agent === 'grok') {
+    // grok is a WebSocket server, not a stdio child: the transport starts
+    // `grok agent serve` and owns it until the probe closes it.
+    return await GrokServeTransport.create({ command, cwd })
+  }
   return new StdioAcpTransport({
     command,
     args,

@@ -61,7 +61,7 @@ function pendingOn(id: string, name: string, missing: string[]): LoaderEntryLike
   }
 }
 
-/** 期望清单里的每一行都在、都挂上。 */
+/** 全部 13 行都在、都挂上。 */
 function allMounted(): LoaderEntryLike[] {
   return EXPECTED_ROWS.map(row => mounted(row.id))
 }
@@ -114,8 +114,8 @@ describe('auditRows', () => {
   })
 
   it('树里根本没有的行：absent（装配的清单与树对不上）', async () => {
-    const rows = await auditRows(allMounted().filter(entry => entry.options.id !== 'acp-agent-claude-quota'))
-    const row = rows.find(entry => entry.id === 'acp-agent-claude-quota')
+    const rows = await auditRows(allMounted().filter(entry => entry.options.id !== 'acp-grok'))
+    const row = rows.find(entry => entry.id === 'acp-grok')
     expect(row?.status).toBe('absent')
   })
 
@@ -189,7 +189,7 @@ describe('healthPayload', () => {
   })
 
   it('有行没挂上：ok 为假，未挂载的数字对得上', async () => {
-    const payload = healthPayload(await auditRows(allMounted().filter(entry => entry.options.id !== 'acp-agent-claude-quota')))
+    const payload = healthPayload(await auditRows(allMounted().filter(entry => entry.options.id !== 'acp-grok')))
     expect(payload.ok).toBe(false)
     expect(payload.mounted).toBe(EXPECTED_ROWS.length - 1)
   })

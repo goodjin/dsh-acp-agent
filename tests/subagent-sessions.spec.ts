@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { cursorDialect } from '../src/index.ts'
+import { codexDialect } from '../src/index.ts'
 import { SubagentSessions } from '../src/subagent-sessions.ts'
 import type { ChildSessionLike, SubagentSessionHost } from '../src/subagent-sessions.ts'
 
@@ -60,7 +60,7 @@ function typesOf(written: readonly Written[], target: 'parent' | 'child' = 'chil
 describe('SubagentSessions', () => {
   it('有 id 的出生帧：建会话、写目录事件、把任务写成用户消息', () => {
     const { host, written, opened, children } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calculate', 'do the math')
 
     expect(opened).toEqual(['acp-sub-child-1'])
@@ -79,9 +79,9 @@ describe('SubagentSessions', () => {
     expect(user.intent).toEqual({ surfaceOp: 'append' })
   })
 
-  it('无 id 的出生帧推迟建会话，首个增量用出生帧的标签', () => {
+  it('无 id 的出生帧推迟建会话，首个增量用出生帧的标签（grok）', () => {
     const { host, written, opened } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', undefined, 'Compute 6 times 7', '')
     expect(opened).toEqual([])
     expect(written).toEqual([])
@@ -93,16 +93,16 @@ describe('SubagentSessions', () => {
 
   it('子代理的工具调用帧落成子会话里的真工具卡（公告+call+result），宿主能渲染富视图', () => {
     const { host, children } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calc', 'task')
-    // cursor 的工具帧：工具身份只有 kind，execute 映射成 bash。
+    // codex 的工具帧：name 在 _meta.codex 里，execute 映射成 bash。
     sessions.toolFrame('parent', 'child-1', {
       jsonrpc: '2.0', method: 'session/update',
       params: { update: { sessionUpdate: 'tool_call', toolCallId: 'c1', title: 'Run', kind: 'execute', status: 'in_progress', rawInput: { command: 'ls' } } },
     })
     sessions.toolFrame('parent', 'child-1', {
       jsonrpc: '2.0', method: 'session/update',
-      params: { update: { sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'completed', rawOutput: { stdout: 'ok' } } },
+      params: { update: { sessionUpdate: 'tool_call_update', toolCallId: 'c1', status: 'completed', rawOutput: { formatted_output: 'ok' } } },
     })
     sessions.terminal('parent', 'child-1', 'completed', undefined)
 
@@ -122,11 +122,11 @@ describe('SubagentSessions', () => {
 
   it('子代理工具帧的同一 callId 只落一张卡、一条结果，不随更新帧重复', () => {
     const { host, children } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calc', 'task')
     const frame = (status: string) => ({
       jsonrpc: '2.0', method: 'session/update',
-      params: { update: { sessionUpdate: status === 'in_progress' ? 'tool_call' : 'tool_call_update', toolCallId: 'c1', status, rawInput: { command: 'ls' }, rawOutput: { stdout: 'ok' } } },
+      params: { update: { sessionUpdate: status === 'in_progress' ? 'tool_call' : 'tool_call_update', toolCallId: 'c1', status, rawInput: { command: 'ls' }, rawOutput: { formatted_output: 'ok' } } },
     })
     sessions.toolFrame('parent', 'child-1', frame('in_progress'))
     sessions.toolFrame('parent', 'child-1', frame('in_progress'))
@@ -142,7 +142,7 @@ describe('SubagentSessions', () => {
     // 宿主校验要求 step/end 前每条 call 都已结算；空输出也是合法结果。
     // 少这一条，子会话日志会整份拒绝加载。
     const { host, children } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calc', 'task')
     sessions.toolFrame('parent', 'child-1', {
       jsonrpc: '2.0', method: 'session/update',
@@ -159,14 +159,14 @@ describe('SubagentSessions', () => {
 
   it('既无 id 也无增量：零写入', () => {
     const { host, written } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', undefined, 'orphan', '')
     expect(written).toEqual([])
   })
 
   it('思考与正文增量各走自己的流帧，流只开一次', () => {
     const { host, emitted } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calc', 'task')
     sessions.chunk('parent', 'child-1', 'thought', 'thinking')
     sessions.chunk('parent', 'child-1', 'message', 'answer')
@@ -180,7 +180,7 @@ describe('SubagentSessions', () => {
 
   it('completed 终态：消息带累积文本与流记录，step/end 与 turn/end 收尾', () => {
     const { host, written, emitted, children } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calc', 'task')
     sessions.chunk('parent', 'child-1', 'thought', '想一想')
     sessions.chunk('parent', 'child-1', 'message', '答案是 42')
@@ -204,7 +204,7 @@ describe('SubagentSessions', () => {
 
   it('failed 终态把原因写进 turn/end', () => {
     const { host, children } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calc', 'task')
     sessions.terminal('parent', 'child-1', 'failed', '出错了')
     const turnEnd = children.get('acp-sub-child-1')!.appends.at(-1)!.payload as { reason: { kind: string; error: { message: string; code: string } } }
@@ -214,7 +214,7 @@ describe('SubagentSessions', () => {
 
   it('父回合结束只放弃流，子会话保持开放', () => {
     const { host, written, emitted } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calc', 'task')
     sessions.chunk('parent', 'child-1', 'message', 'partial')
     const before = written.length
@@ -226,7 +226,7 @@ describe('SubagentSessions', () => {
 
   it('宿主无能力包：全部 no-op，零写入', () => {
     const { host, written, opened } = fakeHost({ available: false })
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calc', 'task')
     sessions.chunk('parent', 'child-1', 'message', 'hi')
     sessions.terminal('parent', 'child-1', 'completed', undefined)
@@ -237,7 +237,7 @@ describe('SubagentSessions', () => {
 
   it('收尾前未闭合的未知块在终态时先落盘，排在收尾消息之前', () => {
     const { host, children } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calc', 'task')
     sessions.rawOutputFrame('parent', 'child-1', { method: 'session/update', params: { sessionId: 'child-1', update: { sessionUpdate: 'mystery_update', a: 1 } } })
     sessions.terminal('parent', 'child-1', 'completed', undefined)
@@ -252,7 +252,7 @@ describe('SubagentSessions', () => {
 
   it('子会话遥测帧不在中途出块，终态前按种类汇总', () => {
     const { host, children } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'Calc', 'task')
     sessions.rawOutputFrame('parent', 'child-1', { method: 'session/update', params: { sessionId: 'child-1', update: { sessionUpdate: 'usage_update', a: 1 } } })
     sessions.rawOutputFrame('parent', 'child-1', { method: 'session/update', params: { sessionId: 'child-1', update: { sessionUpdate: 'usage_update', a: 2 } } })
@@ -269,7 +269,7 @@ describe('SubagentSessions', () => {
 
   it('两个子会话交错增量互不串写', () => {
     const { host, emitted, children } = fakeHost()
-    const sessions = new SubagentSessions(host, cursorDialect)
+    const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', 'child-1', 'One', 't1')
     sessions.spawn('parent', 'child-2', 'Two', 't2')
     sessions.chunk('parent', 'child-1', 'message', 'a')

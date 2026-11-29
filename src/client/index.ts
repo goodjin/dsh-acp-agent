@@ -140,7 +140,7 @@ export function apply(ctx: any, _config: unknown, log?: Log): () => void {
         return ctx.get('modelDirectories') as QuotaPillServices['modelDirectories']
       },
     }
-    // 两套口径（Claude / DeepSeek）**各建一只轮询器、各挂一条 dock**：
+    // 三套口径（Codex / Claude / DeepSeek）**各建一只轮询器、各挂一条 dock**：
     // 路由、出现条件、文案各归各，provider id 互不相认。
     //
     // 轮询器必须 start：不 start 它一次也不问，快照永远是 undefined，胶囊整行

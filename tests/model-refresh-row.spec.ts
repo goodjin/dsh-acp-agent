@@ -66,12 +66,12 @@ describe('接线：applyAcpPlugin 登记刷新器', () => {
     const context = {
       on: () => { return () => {} },
     } as unknown as AcpPluginContext
-    await applyAcpPlugin(context, 'acp-cursor', {
-      agent: 'cursor',
-      command: '/Users/good/.local/bin/cursor-agent',
-      models: [{ id: 'cursor-4.7', name: 'Cursor 4.7', contextWindow: 1100000 }],
+    await applyAcpPlugin(context, 'acp-grok', {
+      agent: 'grok',
+      command: '/Users/good/.local/bin/grok',
+      models: [{ id: 'grok-4.7', name: 'Grok 4.7', contextWindow: 1100000 }],
     }, { install: () => {} })
-    expect(modelRefresherOf('acp-cursor')).toBeDefined()
+    expect(modelRefresherOf('acp-grok')).toBeDefined()
   })
 
   it('claude 行的刷新器可直接调：如实回「已重读」，不写账本', async () => {
@@ -173,24 +173,24 @@ describe('浏览器取数：坏情况都折成 ok:false，从不 reject', () => 
       calls.push({ url: String(url), init })
       return new Response(JSON.stringify({ ok: true, kind: 'upstream', total: 13, added: 10, unverifiedWindow: 4 }), { status: 200 })
     }) as typeof fetch
-    const reply = await requestModelRefresh(fetchImpl, 'cursor')
+    const reply = await requestModelRefresh(fetchImpl, 'grok')
     expect(calls[0]?.url).toBe('/acp-agent/models/refresh')
     expect(calls[0]?.init?.method).toBe('POST')
-    expect(String((calls[0]?.init?.body as BodyInit))).toBe(JSON.stringify({ preset: 'cursor' }))
+    expect(String((calls[0]?.init?.body as BodyInit))).toBe(JSON.stringify({ preset: 'grok' }))
     expect(reply).toEqual({ ok: true, kind: 'upstream', total: 13, added: 10, unverifiedWindow: 4 })
   })
 
   it('网络异常 / 非 JSON / 怪形状 / busy 都落 ok:false', async () => {
     const boom = (async () => { throw new Error('network gone') }) as unknown as typeof fetch
-    expect(await requestModelRefresh(boom, 'cursor')).toEqual({ ok: false, error: 'network gone' })
+    expect(await requestModelRefresh(boom, 'grok')).toEqual({ ok: false, error: 'network gone' })
     const noJson = (async () => new Response('<html>', { status: 502 })) as unknown as typeof fetch
-    const noJsonReply = await requestModelRefresh(noJson, 'cursor')
+    const noJsonReply = await requestModelRefresh(noJson, 'grok')
     expect(noJsonReply.ok).toBe(false)
     expect((noJsonReply as { error: string }).error).toContain('502')
     const weird = (async () => new Response(JSON.stringify({ hello: 1 }), { status: 200 })) as unknown as typeof fetch
-    expect((await requestModelRefresh(weird, 'cursor')).ok).toBe(false)
+    expect((await requestModelRefresh(weird, 'grok')).ok).toBe(false)
     const busy = (async () => new Response(JSON.stringify({ ok: false, code: 'busy', error: 'running' }), { status: 200 })) as typeof fetch
-    expect(await requestModelRefresh(busy, 'cursor')).toEqual({ ok: false, code: 'busy', error: 'running' })
+    expect(await requestModelRefresh(busy, 'grok')).toEqual({ ok: false, code: 'busy', error: 'running' })
   })
 })
 

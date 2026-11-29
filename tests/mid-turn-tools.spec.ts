@@ -20,7 +20,7 @@
  */
 
 import type { AcpDialect, AcpFrame } from '../src/index.ts'
-import { claudeDialect, cursorDialect, projectStepContent } from '../src/index.ts'
+import { claudeDialect, cursorDialect, grokDialect, projectStepContent } from '../src/index.ts'
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import type { StepDecisionLike, TurnContext } from '../src/dispatch.ts'
@@ -558,8 +558,8 @@ describe('空参数占位帧', () => {
   }
 
   it('占位帧没有参数时不建卡，参数到齐才建（非 cursor 方言同样）', async () => {
-    const { qoderDialect } = await import('../src/index.ts')
-    const h = harness({ dialect: qoderDialect })
+    const { codexDialect } = await import('../src/index.ts')
+    const h = harness({ dialect: codexDialect })
     await h.started()
     h.push([placeholder])
     expect(h.appends).toEqual([])
@@ -571,8 +571,8 @@ describe('空参数占位帧', () => {
   })
 
   it('终态帧自己到达时（始终没有参数）也建卡，不留无卡孤结果', async () => {
-    const { qoderDialect } = await import('../src/index.ts')
-    const h = harness({ dialect: qoderDialect })
+    const { codexDialect } = await import('../src/index.ts')
+    const h = harness({ dialect: codexDialect })
     await h.started()
     h.push([placeholderTwo, terminalNoArgs])
     const card = h.appends.find(append => append.type === 'tool/call')
@@ -688,3 +688,48 @@ describe('Cursor 的子代理派发只写一张卡', () => {
   })
 })
 
+describe('grok 的工具参数增量帧（tool_call_delta_chunk）', () => {
+  const deltaOpen: AcpFrame = {
+    jsonrpc: '2.0',
+    method: '_x.ai/session_notification',
+    params: update({ sessionUpdate: 'tool_call_delta_chunk', tool_call_id: 'g1', tool_index: 0, name: 'spawn_subagent' }),
+  }
+  const deltaArgs: AcpFrame = {
+    jsonrpc: '2.0',
+    method: '_x.ai/session_notification',
+    params: update({ sessionUpdate: 'tool_call_delta_chunk', tool_index: 0, arguments_delta: '{"description":"Trivial arithmetic check","prompt":"Reply with only the number that is 2 + 2.","background":false}' }),
+  }
+  const canonical: AcpFrame = {
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: update({ sessionUpdate: 'tool_call', toolCallId: 'g1', title: 'spawn_subagent', rawInput: { description: 'Trivial arithmetic check', prompt: 'Reply with only the number that is 2 + 2.', background: false } }),
+  }
+  const canonicalDone: AcpFrame = {
+    jsonrpc: '2.0',
+    method: 'session/update',
+    params: update({ sessionUpdate: 'tool_call_update', toolCallId: 'g1', status: 'completed', content: [{ type: 'text', text: '4' }] }),
+  }
+
+  it('增量帧在正文到达前就开卡，参数来自流式拼接；权威帧不重复开卡', async () => {
+    const h = harness({ dialect: grokDialect })
+    await h.started()
+    h.push([deltaOpen, deltaArgs])
+
+    // The streamed fragments open the card with the assembled arguments before
+    // the canonical tool_call frame arrives.
+    const call = h.appends.find(a => a.type === 'tool/call')!
+    expect(call).toBeDefined()
+    const args = JSON.parse(call.payload['arguments'] as string) as Record<string, unknown>
+    expect(args['prompt']).toBe('Reply with only the number that is 2 + 2.')
+    expect(args['description']).toBe('Trivial arithmetic check')
+
+    h.push([canonical, canonicalDone, { ...answerFrame, params: update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'done' } }) }])
+    h.release()
+    await h.run()
+
+    // Exactly one card for the call id, opened live and closed by the terminal.
+    const calls = h.appends.filter(a => a.type === 'tool/call')
+    expect(calls.map(a => a.payload['callId'])).toEqual(['g1'])
+    expect(h.appends.filter(a => a.type === 'tool/result')).toHaveLength(1)
+  })
+})

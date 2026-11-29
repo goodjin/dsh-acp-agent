@@ -8,7 +8,7 @@ describe('受委派子会话的接管排除', () => {
   })
 
   it('普通会话不是受委派子会话', () => {
-    expect(isDelegatedChild({ session: { header: { agentPreset: 'acp-qoder' } } })).toBe(false)
+    expect(isDelegatedChild({ session: { header: { agentPreset: 'acp-codex' } } })).toBe(false)
   })
 
   it('没有会话头的 agent 不是受委派子会话', () => {

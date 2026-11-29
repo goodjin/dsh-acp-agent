@@ -2,9 +2,9 @@
  * Serving the ACP file sub-protocol.
  *
  * Declaring a capability we do not serve is worse than not declaring it: the
- * agent picks the tool, spends a turn on it, and only then finds out. Some
- * agents do exactly this — they reach for the file API first, and only fall
- * back to a shell command once the first attempt fails. Answering with a clear error is
+ * agent picks the tool, spends a turn on it, and only then finds out. grok does
+ * exactly this — it reaches for the file API first, and only falls back to a
+ * shell command once the first attempt fails. Answering with a clear error is
  * what lets it move on.
  */
 

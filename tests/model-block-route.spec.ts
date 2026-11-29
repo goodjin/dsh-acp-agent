@@ -188,7 +188,7 @@ describe('POST', () => {
 
   it('不是 key 提供方 → not-ours（deepseek-account、ACP 行都进不来）', async () => {
     const handler = mount()
-    for (const provider of ['deepseek-account', 'acp:qoder', 'qoder']) {
+    for (const provider of ['deepseek-account', 'acp:codex', 'codex']) {
       const reply = await call(handler, 'POST', { action: 'set-provider', provider, blocked: true })
       expect(reply.json?.['ok']).toBe(false)
       expect(reply.json?.['code']).toBe('not-ours')
