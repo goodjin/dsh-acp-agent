@@ -13,12 +13,12 @@ import { providerRoute } from '../src/catalog.ts'
 import { catalogAdapter } from '../src/catalog.ts'
 import { catalogRoutes, modelsOfPreset } from '../src/catalog-registration.ts'
 import { setCurrentSelection } from '../src/selection.ts'
-import { grokDialect } from '../src/dialects/grok.ts'
+import { cursorDialect } from '../src/dialects/cursor.ts'
 import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
   presets: {
-    'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419' },
+    'acp-cursor': { agent: 'cursor', url: 'ws://127.0.0.1:2419' },
     'acp-claude': { agent: 'claude', command: 'claude-agent-acp' },
     'acp-codex': { agent: 'codex', command: 'codex-acp' },
   },
@@ -42,7 +42,7 @@ function ctxWith(llmPort: ReturnType<typeof llm>) {
 describe('catalogRoutes', () => {
   it('gives one route per preset', () => {
     expect(catalogRoutes(CONFIG).sort()).toEqual(
-      ['acp:acp-claude', 'acp:acp-codex', 'acp:acp-grok'],
+      ['acp:acp-claude', 'acp:acp-codex', 'acp:acp-cursor'],
     )
   })
 
@@ -54,23 +54,23 @@ describe('catalogRoutes', () => {
     // The provider entry is what the composer shows; a readable name next to
     // the model is what makes an external agent look like any other choice.
     const adapter = catalogAdapterFactory(CONFIG, {
-      modelsOf: () => [{ id: 'grok-4.7', name: 'Grok 4.7' }],
-      dialectOf: () => ({ name: 'grok' }) as never,
+      modelsOf: () => [{ id: 'cursor-4.7', name: 'Cursor 4.7' }],
+      dialectOf: () => ({ name: 'cursor' }) as never,
     })
-    expect(adapter.providerInfo(providerRoute('acp-grok'))).toMatchObject({ id: 'acp:acp-grok' })
-    expect(adapter.providerInfo(providerRoute('acp-grok')).name.length).toBeGreaterThan(0)
+    expect(adapter.providerInfo(providerRoute('acp-cursor'))).toMatchObject({ id: 'acp:acp-cursor' })
+    expect(adapter.providerInfo(providerRoute('acp-cursor')).name.length).toBeGreaterThan(0)
   })
 
   it('offers the models a preset declares', async () => {
-    const withModels: PresetConfig = { presets: { 'acp-grok': { agent: 'grok', models: [{ id: 'grok-4.7', name: 'Grok 4.7' }] } } }
+    const withModels: PresetConfig = { presets: { 'acp-cursor': { agent: 'cursor', models: [{ id: 'cursor-4.7', name: 'Cursor 4.7' }] } } }
     const adapter = catalogAdapterFactory(withModels, {
-      modelsOf: () => [{ id: 'grok-4.7', name: 'Grok 4.7' }],
+      modelsOf: () => [{ id: 'cursor-4.7', name: 'Cursor 4.7' }],
       dialectOf: () => undefined,
     })
     // The catalog entry carries the route, so an entry is self-describing when
     // it reaches the picker rather than depending on its column.
-    expect(await adapter.listModels(providerRoute('acp-grok'))).toEqual([
-      { provider: 'acp:acp-grok', id: 'grok-4.7', name: 'Grok 4.7' },
+    expect(await adapter.listModels(providerRoute('acp-cursor'))).toEqual([
+      { provider: 'acp:acp-cursor', id: 'cursor-4.7', name: 'Cursor 4.7' },
     ])
   })
 })
@@ -105,7 +105,7 @@ describe('attachAcpDispatch catalog wiring', () => {
     const llmPort = llm()
     await attachAcpDispatch(ctxWith(llmPort), CONFIG, { answerPermission: async () => ({ outcome: 'reject' }), positionOf: () => ({ turn: 1, step: 1 }) })
     expect(llmPort.registrations).toHaveLength(1)
-    expect(llmPort.registrations[0]!.providers.sort()).toEqual(['acp:acp-claude', 'acp:acp-codex', 'acp:acp-grok'])
+    expect(llmPort.registrations[0]!.providers.sort()).toEqual(['acp:acp-claude', 'acp:acp-codex', 'acp:acp-cursor'])
   })
 
   it('registers nothing when there are no presets', async () => {
@@ -142,49 +142,49 @@ describe('没有传输方言的模型行', () => {
 
   it('真正的外部 agent 没有方言时仍然不公布模型', () => {
     const config: PresetConfig = {
-      presets: { 'acp-grok': { agent: 'grok', models: [{ id: 'grok-4', name: 'grok' }] } },
+      presets: { 'acp-cursor': { agent: 'cursor', models: [{ id: 'cursor-4', name: 'cursor' }] } },
     }
-    expect(modelsOfPreset(config, noDialect, 'acp-grok')).toEqual([])
+    expect(modelsOfPreset(config, noDialect, 'acp-cursor')).toEqual([])
   })
 })
 
 describe('正向白名单：modelsFor 按勾选过滤', () => {
   const CONFIG: PresetConfig = {
     presets: {
-      'acp-grok': { agent: 'grok', models: [{ id: 'grok-4.7', name: 'Grok 4.7' }, { id: 'grok-4.7-fast', name: 'Grok 4.7 Fast' }] },
+      'acp-cursor': { agent: 'cursor', models: [{ id: 'cursor-4.7', name: 'Cursor 4.7' }, { id: 'cursor-4.7-fast', name: 'Cursor 4.7 Fast' }] },
     },
   }
-  const grokDialectInstance = grokDialect
+  const cursorDialectInstance = cursorDialect
   const deps = {
-    modelsOf: (presetId: string) => modelsOfPreset(CONFIG, { dialectFor: () => grokDialectInstance }, presetId),
-    dialectOf: () => grokDialectInstance,
+    modelsOf: (presetId: string) => modelsOfPreset(CONFIG, { dialectFor: () => cursorDialectInstance }, presetId),
+    dialectOf: () => cursorDialectInstance,
   }
 
   afterEach(() => {
     // 清掉内存快照，别污染下一个用例。
-    setCurrentSelection('acp-grok', undefined)
+    setCurrentSelection('acp-cursor', undefined)
   })
 
   it('没勾过（undefined）→ 全在，默认行为', async () => {
-    setCurrentSelection('acp-grok', undefined)
+    setCurrentSelection('acp-cursor', undefined)
     const adapter = catalogAdapter(CONFIG, deps)
-    const models = await adapter.listModels(providerRoute('acp-grok'))
-    expect(models.map(m => m.id)).toEqual(['grok-4.7', 'grok-4.7-fast'])
+    const models = await adapter.listModels(providerRoute('acp-cursor'))
+    expect(models.map(m => m.id)).toEqual(['cursor-4.7', 'cursor-4.7-fast'])
   })
 
   it('勾了一部分 → 只留勾中的，未勾的不出现', async () => {
-    setCurrentSelection('acp-grok', ['grok-4.7'])
+    setCurrentSelection('acp-cursor', ['cursor-4.7'])
     const adapter = catalogAdapter(CONFIG, deps)
-    const models = await adapter.listModels(providerRoute('acp-grok'))
-    expect(models.map(m => m.id)).toEqual(['grok-4.7'])
+    const models = await adapter.listModels(providerRoute('acp-cursor'))
+    expect(models.map(m => m.id)).toEqual(['cursor-4.7'])
   })
 
   it('空数组（显式空名单）→ 空清单：该 preset 不展示任何模型', async () => {
     // 反选清空 = 显式空名单。防零保护在客户端（单勾取消最后一个时不发空），
     // 白名单语义如实反映空名单：宿主隐藏空 group。
-    setCurrentSelection('acp-grok', [])
+    setCurrentSelection('acp-cursor', [])
     const adapter = catalogAdapter(CONFIG, deps)
-    const models = await adapter.listModels(providerRoute('acp-grok'))
+    const models = await adapter.listModels(providerRoute('acp-cursor'))
     expect(models.map(m => m.id)).toEqual([])
   })
 })

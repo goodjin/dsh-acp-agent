@@ -356,8 +356,8 @@
  ],
  "failures": [
   {
-   "id": "acp:acp-grok",
-   "name": "Grok",
+   "id": "acp:acp-cursor",
+   "name": "Cursor",
    "message": "boom"
   }
  ]

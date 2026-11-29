@@ -3,6 +3,7 @@
 > 核对时间：2026-11-05
 > 来源：本机实机探测——控制者手工探针（同日）+ 固化为 `tests/live.spec.ts`「MCP 委派探针」组的自动用例（受 `ACP_AGENT_LIVE_ACP=1` 门控）
 > 状态：**五家已实测，用例 5/5 通过**（2026-11-05；整个 live 文件 13/13，既有 8 例验收不受影响）。
+> 变更（2026-11-29）：grok 已从本插件独立出去（自成一个插件，直连 HTTP），本仓不再有 grok 方言，也不再有 `THREADHARBOR_GROK_ACP`。下文 2026-11-05 的实测记录含 grok，保留作历史。
 
 ## 一句话结论
 
@@ -44,7 +45,7 @@
 
   早先的复跑方法是现场 `sed '/exclude/d' vitest.config.ts` 拼一份临时配置，那会连带删掉将来任何含 exclude 的行，已换成上面这个固定文件。
 
-- **二进制可用环境变量覆盖**：`THREADHARBOR_CODEX_ACP` / `THREADHARBOR_CURSOR_ACP` / `THREADHARBOR_CLAUDE_ACP` / `THREADHARBOR_QODER_ACP` / `THREADHARBOR_GROK_ACP`。
+- **二进制可用环境变量覆盖**：`THREADHARBOR_CODEX_ACP` / `THREADHARBOR_CURSOR_ACP` / `THREADHARBOR_CLAUDE_ACP` / `THREADHARBOR_QODER_ACP`。
 
 ## 边界与基线
 

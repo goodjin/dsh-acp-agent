@@ -59,26 +59,26 @@ const session = (preset?: string) => ({
   session: { header: preset === undefined ? {} : { agentPreset: preset } },
 })
 
-const CONFIG = { agent: 'grok', url: 'ws://127.0.0.1:2419' }
+const CONFIG = { agent: 'cursor', url: 'ws://127.0.0.1:2419' }
 
 describe('applyAcpPlugin', () => {
   it('takes over a session created on this preset', () => {
     const context = ctx()
     const patched: unknown[] = []
-    applyAcpPlugin(context, 'acp-grok', CONFIG, {
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: agent => { patched.push(agent) },
     })
-    context.created(session('acp-grok'))
+    context.created(session('acp-cursor'))
     expect(patched).toHaveLength(1)
   })
 
   it('挂载即注册退出清理：进程退出时收掉全部外部会话', () => {
     // 硬重启会留下孤儿子进程在外空转（2026-10-16 17:31 的重启遗留了一个
-    // grok 空转到 17:43）。进程正常退出（含默认信号处理）时必须关掉所有
+    // 外部 agent 空转到 17:43）。进程正常退出（含默认信号处理）时必须关掉所有
     // 外部会话；注册入口可注入，便于测试与宿主接管。
     const context = ctx()
     const cleaners: (() => void)[] = []
-    applyAcpPlugin(context, 'acp-grok', CONFIG, {
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: () => {},
       onExit: clean => { cleaners.push(clean) },
     })
@@ -92,11 +92,11 @@ describe('applyAcpPlugin', () => {
     // moment would leave every session on a real host unclaimed, silently.
     const context = ctx()
     const patched: unknown[] = []
-    applyAcpPlugin(context, 'acp-grok', CONFIG, {
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: agent => { patched.push(agent) },
       presetOf: () => undefined,
     })
-    context.created(session('acp-grok'))
+    context.created(session('acp-cursor'))
     expect(patched).toHaveLength(1)
   })
 
@@ -105,18 +105,18 @@ describe('applyAcpPlugin', () => {
     // changes afterwards, so once a session has moved it is the wrong answer.
     const context = ctx()
     const patched: unknown[] = []
-    applyAcpPlugin(context, 'acp-grok', CONFIG, {
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: agent => { patched.push(agent) },
       presetOf: () => 'standard',
     })
-    context.created(session('acp-grok'))
+    context.created(session('acp-cursor'))
     expect(patched).toHaveLength(0)
   })
 
   it('leaves a session on another preset alone', () => {
     const context = ctx()
     const patched: unknown[] = []
-    applyAcpPlugin(context, 'acp-grok', CONFIG, {
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: agent => { patched.push(agent) },
     })
     context.created(session('acp-claude'))
@@ -128,7 +128,7 @@ describe('applyAcpPlugin', () => {
     // afterwards — that is what keeps native presets behaving as they did.
     const context = ctx()
     const patched: unknown[] = []
-    applyAcpPlugin(context, 'acp-grok', CONFIG, {
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: agent => { patched.push(agent) },
     })
     context.created(session())
@@ -138,12 +138,12 @@ describe('applyAcpPlugin', () => {
   it('tells the installer which preset and dialect this row is', () => {
     const context = ctx()
     const install = vi.fn()
-    applyAcpPlugin(context, 'acp-grok', CONFIG, { install })
-    context.created(session('acp-grok'))
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, { install })
+    context.created(session('acp-cursor'))
     expect(install).toHaveBeenCalledWith(
       expect.anything(),
-      'acp-grok',
-      expect.objectContaining({ id: 'grok' }),
+      'acp-cursor',
+      expect.objectContaining({ id: 'cursor' }),
       expect.any(Map),
     )
   })
@@ -151,7 +151,7 @@ describe('applyAcpPlugin', () => {
   it('ignores a preset it was not configured for', () => {
     const context = ctx()
     const patched: unknown[] = []
-    applyAcpPlugin(context, 'acp-grok', CONFIG, {
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: agent => { patched.push(agent) },
     })
     context.created(session('acp-codex'))
@@ -163,21 +163,21 @@ describe('applyAcpPlugin', () => {
     // than hand it to a dialect that does not exist.
     const context = ctx()
     const patched: unknown[] = []
-    applyAcpPlugin(context, 'acp-grok', { agent: 'nonesuch' }, {
+    applyAcpPlugin(context, 'acp-cursor', { agent: 'nonesuch' }, {
       install: agent => { patched.push(agent) },
     })
-    context.created(session('acp-grok'))
+    context.created(session('acp-cursor'))
     expect(patched).toEqual([])
   })
 
   it('does not stop working after one session throws', () => {
     const context = ctx()
     let calls = 0
-    applyAcpPlugin(context, 'acp-grok', CONFIG, {
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: () => { calls++; if (calls === 1) throw new Error('one bad session') },
     })
-    expect(() => context.created(session('acp-grok'))).not.toThrow()
-    context.created(session('acp-grok'))
+    expect(() => context.created(session('acp-cursor'))).not.toThrow()
+    context.created(session('acp-cursor'))
     expect(calls).toBe(2)
   })
 
@@ -211,13 +211,13 @@ describe('applyAcpPlugin', () => {
         ? { registerAdapter: (routes: string[]) => { registered.push({ routes }) } }
         : undefined,
     }
-    await applyAcpPlugin(context, 'acp-grok', {
-      agent: 'grok',
+    await applyAcpPlugin(context, 'acp-cursor', {
+      agent: 'cursor',
       url: 'ws://127.0.0.1:2419',
-      models: [{ id: 'grok-4.7', name: 'Grok 4.7' }],
+      models: [{ id: 'cursor-4.7', name: 'Cursor 4.7' }],
     }, { install: () => {} })
     expect(registered).toHaveLength(1)
-    expect(registered[0]?.routes).toEqual(['acp:acp-grok'])
+    expect(registered[0]?.routes).toEqual(['acp:acp-cursor'])
   })
 
   it('mounts anyway when the host has no model registry', () => {
@@ -225,10 +225,10 @@ describe('applyAcpPlugin', () => {
     // the row down with it.
     const context = ctx()
     const patched: unknown[] = []
-    applyAcpPlugin(context, 'acp-grok', CONFIG, {
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: agent => { patched.push(agent) },
     })
-    context.created(session('acp-grok'))
+    context.created(session('acp-cursor'))
     expect(patched).toHaveLength(1)
   })
 })
@@ -253,7 +253,7 @@ describe('预设是建会话之后才选上的（界面的选择器路径）', (
     } as AcpPluginContext & ReturnType<typeof ctx>
     const patched: unknown[] = []
     const said: string[] = []
-    applyAcpPlugin(wired, 'acp-grok', CONFIG, {
+    applyAcpPlugin(wired, 'acp-cursor', CONFIG, {
       install: agent => { patched.push(agent) },
       report: message => { said.push(message) },
     })
@@ -263,7 +263,7 @@ describe('预设是建会话之后才选上的（界面的选择器路径）', (
   it('接管选择事件指向的这个会话的活 agent', () => {
     const agent = { session: { header: { agentPreset: 'standard' } } }
     const { context, patched } = rowWith(new Map([['s1', agent]]))
-    context.selected('s1', 'acp-grok')
+    context.selected('s1', 'acp-cursor')
     expect(patched).toEqual([agent])
   })
 
@@ -276,7 +276,7 @@ describe('预设是建会话之后才选上的（界面的选择器路径）', (
 
   it('会话还没有活 agent 时安静放过（冷会话的正常状态）', () => {
     const { context, patched } = rowWith(new Map())
-    expect(() => context.selected('s1', 'acp-grok')).not.toThrow()
+    expect(() => context.selected('s1', 'acp-cursor')).not.toThrow()
     expect(patched).toEqual([])
   })
 
@@ -287,11 +287,11 @@ describe('预设是建会话之后才选上的（界面的选择器路径）', (
     // that never happens looks exactly like one that did.
     const context = ctx()
     const said: string[] = []
-    applyAcpPlugin(context, 'acp-grok', CONFIG, {
+    applyAcpPlugin(context, 'acp-cursor', CONFIG, {
       install: () => {},
       report: message => { said.push(message) },
     })
-    context.selected('s1', 'acp-grok')
+    context.selected('s1', 'acp-cursor')
     expect(said).toHaveLength(1)
     expect(said[0]).toContain('agents')
   })
@@ -309,14 +309,14 @@ describe('预设是建会话之后才选上的（界面的选择器路径）', (
         : undefined,
     } as AcpPluginContext & ReturnType<typeof ctx>
     let installs = 0
-    applyAcpPlugin(wired, 'acp-grok', CONFIG, {
+    applyAcpPlugin(wired, 'acp-cursor', CONFIG, {
       install: (a, _presetId, _dialect, table) => {
         installs += 1
-        installAcpDispatch(a, table, { produce: () => [], write: () => undefined, presetOf: () => 'acp-grok', positionOf: () => ({ turn: 1, step: 1 }) })
+        installAcpDispatch(a, table, { produce: () => [], write: () => undefined, presetOf: () => 'acp-cursor', positionOf: () => ({ turn: 1, step: 1 }) })
       },
     })
-    context.selected('s1', 'acp-grok')
-    context.selected('s1', 'acp-grok')
+    context.selected('s1', 'acp-cursor')
+    context.selected('s1', 'acp-cursor')
     expect(installs).toBe(1)
   })
 
@@ -326,7 +326,7 @@ describe('预设是建会话之后才选上的（界面的选择器路径）', (
     const agent = { session: { header: { agentPreset: 'standard' } } }
     const { context, patched } = rowWith(new Map([['s1', agent]]))
     expect(() => context.selected('s1', 'standard')).not.toThrow()
-    expect(() => context.selected('s1', 'acp-grok')).not.toThrow()
+    expect(() => context.selected('s1', 'acp-cursor')).not.toThrow()
     expect(patched).toEqual([agent])
   })
 })
@@ -369,7 +369,7 @@ function installedRow(deps: { transport: () => AcpTransport & { die(reason: stri
       : undefined),
   })
   const transports: (AcpTransport & { die(reason: string): void })[] = []
-  applyAcpPlugin(context, 'acp-grok', { agent: 'grok', url: 'ws://127.0.0.1:2419' }, {
+  applyAcpPlugin(context, 'acp-cursor', { agent: 'cursor', url: 'ws://127.0.0.1:2419' }, {
     install: (_agent, _presetId, _dialect, table) => { captured = table },
     ...(deps.report === undefined ? {} : { report: deps.report }),
     transport: () => {
@@ -378,14 +378,14 @@ function installedRow(deps: { transport: () => AcpTransport & { die(reason: stri
       return made
     },
   })
-  context.created({ session: { header: { agentPreset: 'acp-grok' } } })
+  context.created({ session: { header: { agentPreset: 'acp-cursor' } } })
   const table = captured ?? new Map<string, AcpPresetBinding>()
   return {
     transports,
     // The registry opens the connection and caches it before its first await,
     // so a started turn is enough to have a live connection to stop or kill —
     // the handshake itself would wait on an agent no test stands in for.
-    startTurn: sessionId => table.get('acp-grok')!.run(
+    startTurn: sessionId => table.get('acp-cursor')!.run(
       { kind: 'enter', messages: [] },
       { sessionId, position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 },
     ),
@@ -402,7 +402,7 @@ describe('会话停下来的善后', () => {
     const counters = transportCounter()
     const row = installedRow({ transport: counters.transport })
     row.startTurn('probe-1').catch(() => {})
-    // Opening is async now (grok's serve must be ready before it is dialed), so
+    // Opening is async now (the agent's serve must be ready before it is dialed), so
     // the session lands in the registry one microtask after the turn starts —
     // yield before acting on the connection it opened.
     await new Promise(resolve => setTimeout(resolve, 0))
@@ -447,7 +447,7 @@ describe('会话停下来的善后', () => {
     // browser page's context is not the host's. Nothing is parked any more:
     // the only things this row registers are event subscriptions.
     const context = ctx()
-    applyAcpPlugin(context, 'acp-grok', { agent: 'grok', url: 'ws://127.0.0.1:2419' }, {
+    applyAcpPlugin(context, 'acp-cursor', { agent: 'cursor', url: 'ws://127.0.0.1:2419' }, {
       install: () => {},
       transport: transportCounter().transport,
     })
@@ -491,13 +491,13 @@ describe('进程内 journal：重启 agent 后接回同一外部会话', () => {
         ? { get: () => ({ header: { cwd: '/workspace' } }) }
         : undefined),
     })
-    applyAcpPlugin(context, 'acp-grok', { agent: 'grok', url: 'ws://127.0.0.1:2419' }, {
+    applyAcpPlugin(context, 'acp-codex', { agent: 'codex', command: '/tmp/codex-acp' }, {
       install: (_agent, _presetId, _dialect, table) => { captured = table },
       transport: () => answeringTransport(connections),
     })
-    context.created({ session: { header: { agentPreset: 'acp-grok' } } })
+    context.created({ session: { header: { agentPreset: 'acp-codex' } } })
     const table = captured ?? new Map<string, AcpPresetBinding>()
-    const runTurn = () => table.get('acp-grok')!.run(
+    const runTurn = () => table.get('acp-codex')!.run(
       { kind: 'enter', messages: [] },
       { sessionId: 'dsh-1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 },
     )
@@ -508,7 +508,7 @@ describe('进程内 journal：重启 agent 后接回同一外部会话', () => {
 
     // The operator restarts the agent: the process and every cached session
     // are dropped, but the journal this row keeps survives — that is the point.
-    await table.get('acp-grok')!.restart!()
+    await table.get('acp-codex')!.restart!()
 
     await runTurn()
     expect(connections).toHaveLength(2)
@@ -752,9 +752,9 @@ describe('加载路径的模型报告真的进目录（applyAcpPlugin 端到端�
     const reports = runtimeModels()
     // registerCatalog is async now (reads the whitelist off disk first), so
     // await the mount before driving a turn — otherwise `adapter` is unset.
-    await applyAcpPlugin(withRegistry, 'acp-grok', {
-      agent: 'grok',
-      url: 'ws://127.0.0.1:2419',
+    await applyAcpPlugin(withRegistry, 'acp-qoder', {
+      agent: 'qoder',
+      command: '/tmp/qoder-acp',
       // A configured guess the report must replace once it lands.
       models: [{ id: 'configured-guess', name: 'Configured guess' }],
     }, {
@@ -769,11 +769,11 @@ describe('加载路径的模型报告真的进目录（applyAcpPlugin 端到端�
       transport: () => transport,
     })
 
-    const agent = new StepfulAgent('acp-grok')
+    const agent = new StepfulAgent('acp-qoder')
     context.created(agent)
     const turn = (agent as unknown as { step(d: unknown): Promise<unknown> }).step({ kind: 'enter', messages: [] })
     // Answer every request as it lands, until the turn settles: initialize,
-    // then session/new carrying the grok-shaped model list, then the prompt.
+    // then session/new carrying the agent-shaped model list, then the prompt.
     let settled = false
     void turn.then(() => { settled = true }, () => { settled = true })
     for (let guard = 0; guard < 100 && !settled; guard += 1) {
@@ -792,12 +792,12 @@ describe('加载路径的模型报告真的进目录（applyAcpPlugin 端到端�
     await turn
 
     expect(adapter).toBeDefined()
-    const models = await adapter!.listModels('acp:acp-grok')
+    const models = await adapter!.listModels('acp:acp-qoder')
     // The agent's own report replaced the configured guess — through the
     // loaded path, not a side door.
     expect(models.map(model => model.id)).toEqual(['m1'])
     expect(models[0]?.name).toBe('M1')
-    expect(reports.modelsOf('acp-grok')?.map(model => model.id)).toEqual(['m1'])
+    expect(reports.modelsOf('acp-qoder')?.map(model => model.id)).toEqual(['m1'])
   })
 })
 
@@ -806,7 +806,7 @@ describe('一行没有传输方言的模型', () => {
     // minimaxi 这类行没有子进程也没有 WebSocket 方言：它由 DSH 自己的循环
     // 应答。曾经这里只认 zcode，于是这一行挂上了却什么都不注册，界面上的
     // 表现是「模型在列表里选了却没人应答」。
-    switchShared.registerPreset('acp-test-unmount', { agent: 'grok' }, [])
+    switchShared.registerPreset('acp-test-unmount', { agent: 'minimaxi' }, [])
     const context = ctx()
     await applyAcpPlugin(context, 'acp-minimaxi', { agent: 'minimaxi' }, { install: () => {} })
     expect(switchShared.config().presets['acp-minimaxi']?.agent).toBe('minimaxi')

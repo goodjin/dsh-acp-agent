@@ -15,7 +15,6 @@ import { projectTurn } from '../src/projection.ts'
 import { claudeDialect } from '../src/dialects/claude.ts'
 import { codexDialect } from '../src/dialects/codex.ts'
 import { cursorDialect } from '../src/dialects/cursor.ts'
-import { grokDialect } from '../src/dialects/grok.ts'
 import { qoderDialect } from '../src/dialects/qoder.ts'
 import type { AcpFrame } from '../src/acp-client.ts'
 
@@ -73,18 +72,11 @@ describe('reading the model list offered at session/new', () => {
 })
 
 describe('the write path for a picked model', () => {
-  it("uses the model config option for claude and grok", () => {
-    // Both ignore session/prompt.modelId; their session/new publishes the
+  it("uses the model config option for claude", () => {
+    // claude ignores session/prompt.modelId; its session/new publishes the
     // standard selector and session/set_config_option applies the pick.
     expect(claudeDialect.modelVia).toBe('config_option')
     expect(claudeDialect.modelConfigId!(claudeNew)).toBe('model')
-    expect(grokDialect.modelVia).toBe('config_option')
-    expect(grokDialect.modelConfigId!({
-      configOptions: [
-        { id: 'reasoning_effort', category: 'thought_level' },
-        { id: 'model', category: 'model' },
-      ],
-    })).toBe('model')
   })
 
   it("uses the legacy set_model method for codex's combined model[effort] ids", () => {
@@ -258,13 +250,6 @@ describe('reading the turn usage off the session/prompt reply', () => {
       cacheWriteTokens: 0,
       totalTokens: 41476,
     })
-  })
-
-  it('reports nothing for grok, whose only number is an unusable running total', () => {
-    // grok keeps `totalTokens` on update frames' `_meta` — a session-to-date
-    // total. Split into input and output it cannot be, and DSH's own token
-    // projection would compute `NaN` from half a usage, so grok reports none.
-    expect(grokDialect.readReplyUsage({ stopReason: 'end_turn' })).toBeUndefined()
   })
 
   it('reports nothing when the reply has no usage object', () => {
@@ -491,20 +476,14 @@ describe('qoder dialect — toolTimeoutMs', () => {
 })
 
 // 声明超时的字段名各 agent 不同：codex 是 timeoutMs（模型在约 6% 的 bash 上
-// 声明，如 worktree 构建 timeoutMs: 600000）；grok 是 timeout（静默 ssh 探测
-// 类命令偶尔带，如 timeout: 30000）；claude 的 Bash schema 有可选 timeout
-// （本机无工具样本，读不到就是无预算，零风险）。
+// 声明，如 worktree 构建 timeoutMs: 600000）；claude 的 Bash schema 有可选
+// timeout（本机无工具样本，读不到就是无预算，零风险）。
 describe('toolTimeoutMs — 其余方言', () => {
   it('codex 读 timeoutMs，不认裸 timeout', () => {
     expect(codexDialect.toolTimeoutMs!({ command: 'x', timeoutMs: 600_000 })).toBe(600_000)
     expect(codexDialect.toolTimeoutMs!({ command: 'x', timeout: 600_000 })).toBeUndefined()
     expect(codexDialect.toolTimeoutMs!({ command: 'x' })).toBeUndefined()
     expect(codexDialect.toolTimeoutMs!({ timeoutMs: '600000' })).toBeUndefined()
-  })
-  it('grok 读 timeout；非正数不算预算', () => {
-    expect(grokDialect.toolTimeoutMs!({ command: 'ssh …', timeout: 30_000 })).toBe(30_000)
-    expect(grokDialect.toolTimeoutMs!({ command: 'x', timeout: 0 })).toBeUndefined()
-    expect(grokDialect.toolTimeoutMs!({ command: 'x' })).toBeUndefined()
   })
   it('claude 读可选 timeout（schema 有此参数；模型不写就没有）', () => {
     expect(claudeDialect.toolTimeoutMs!({ command: 'x', timeout: 120_000 })).toBe(120_000)

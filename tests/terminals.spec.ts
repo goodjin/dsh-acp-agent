@@ -1,7 +1,7 @@
 /**
  * The client-side terminal sub-protocol.
  *
- * grok hands its shell work to the client: it calls `terminal/create` and then
+ * An agent hands its shell work to the client: it calls `terminal/create` and then
  * `terminal/wait_for_exit`, and expects output back for both. Answering only the
  * first one looks like it worked — the turn completes — while the tool result is
  * a string saying the second call could not be served.

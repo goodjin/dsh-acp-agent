@@ -5,7 +5,7 @@
 
 ## 一句话结论
 
-codex 是三者里最「不配合」的一个：它**根本不给工具名**，也**把工具输出放在一个别人都不用的字段里**（1.x 在 `rawOutput.formatted_output`，2.5.0 对 AIR 客户端只在 `_meta.terminal_output_delta` 增量里）。照着 grok 或 claude 写投影会静默出错——工具名变成一整条命令，工具输出全空。
+codex 是三者里最「不配合」的一个：它**根本不给工具名**，也**把工具输出放在一个别人都不用的字段里**（1.x 在 `rawOutput.formatted_output`，2.5.0 对 AIR 客户端只在 `_meta.terminal_output_delta` 增量里）。照着 claude 写投影会静默出错——工具名变成一整条命令，工具输出全空。
 
 ## 怎么跑起来
 
@@ -17,7 +17,7 @@ stdio 子进程，命令 `codex-acp`（Node 包 `@agentclientprotocol/codex-acp`
 
 `initialize → session/new → session/prompt`，与另两家一致。**不需要 `authenticate`**——尽管它声明了 `api-key` / `chat-gpt` 两个 authMethods。
 
-`session/new` 返回的字段比 grok 全：
+`session/new` 返回的字段比 claude 全：
 
 ```
 { sessionId,
@@ -50,7 +50,7 @@ codex 的模型请求走 chatgpt.com（登录也走它）。**网络走不通时
 
 `title` 里放的是**agent 想执行的命令原文**（实测：`ls -la\nfind . -maxdepth 1 -type f | wc -l`）。另一个像身份的字段是 `kind`，实测值 `execute`，那是工具**类别**不是名字。
 
-所以用 `kind` 当工具名——这是它能给的最近似物。**照 grok 那样把 `title` 当名字，会把一整条 shell 命令塞进工具名的位置。**
+所以用 `kind` 当工具名——这是它能给的最近似物。**把 `title` 当名字，会把一整条 shell 命令塞进工具名的位置。**
 
 `kind` 也要锁定：后续帧实测不带 `kind`，不锁定会被后面的帧冲掉。
 
@@ -61,7 +61,7 @@ codex 的模型请求走 chatgpt.com（登录也走它）。**网络走不通时
 - **1.x（及 2.5.0 的非 AIR 客户端）**：完成帧的 `rawOutput.formatted_output` + `exit_code`。
 - **2.5.0 的 AIR 客户端**（DSH 握手声明了 `_meta.jetbrains.air`，为子代理帧）：完成帧**不再带 `rawOutput`**，结果在 `_meta.terminal_output_delta.data`（追加通道：未流式的命令整段一次性给，流式的分多帧给），旁边是 `_meta.terminal_exit`（退出码）。**且只有客户端自己在 `_meta` 里声明了 `terminal_output_delta: true` 才会给**——不声明就一个字节都拿不到，无任何报错（活测复现：升级当天 `ACP_LIVE_OK` 从投影里消失）。DSH 的修法：方言加 `terminalOutputDelta` 能力位，runner 握手按它声明，投影把增量累加、`rawOutput` 整段仍兼容。
 
-按 grok 的办法读 `content`，会得到**每一个 codex 工具调用都是空输出**，而且不报错。
+按别的方言那样读 `content`（双层嵌套），会得到**每一个 codex 工具调用都是空输出**，而且不报错。
 
 ### 2b. `session/prompt` 只收数组格式的 prompt（2.5.0）
 
@@ -117,7 +117,7 @@ codex 的模型请求走 chatgpt.com（登录也走它）。**网络走不通时
 
 于是 runner 的写入规则是三条：**选中的 id agent 原样公布了 → 原样送**；**基础 id + 档位 → 合成 `基础[档位]` 再送**；**只有基础 id → 用 agent 自己当前的模型（`models.currentModelId`，基础对得上时）**，这样「提供方默认」这一档就是 agent 自己的默认，而不是一句注定失败的裸基础 id。三条都不成立时，仍然本地以「模型 … 已不在 agent 当前提供的模型列表中，请重新选择模型」结束。
 
-## 会话能力：五家里声明得最全
+## 会话能力：四家里声明得最全
 
 1.10.0 把七项能力放在 `initialize` 应答的**顶层** `sessionCapabilities`；**2.5.0 把它挪进了 `agentCapabilities.sessionCapabilities`**（顶层不再有，2026-11-01 实测）。本项目运行时不读这个字段（只在方言注释里记录），形状变化无影响——但接新版本时别按顶层找。新增了 `systemPrompt`，共八项：`resume` / `list` / `close` / `delete` / `fork` / `subagents` / `additionalDirectories` / `systemPrompt`。
 
@@ -133,7 +133,7 @@ codex 会主动发 `_auth/status_update` 通知。本项目客户端遇到不认
 
 ## 权限请求
 
-标准阻塞式，回同一个 id 的 JSON-RPC 响应。用通知回会静默挂住（同 grok 那条实测）。
+标准阻塞式，回同一个 id 的 JSON-RPC 响应。用通知回会静默挂住（同 cursor 那条实测）。
 
 ## 噪声帧
 

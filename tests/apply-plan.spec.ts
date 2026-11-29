@@ -17,13 +17,13 @@ import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
   presets: {
-    'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419' },
+    'acp-codex': { agent: 'codex', url: 'ws://127.0.0.1:2419' },
     'acp-claude': { agent: 'claude', command: 'claude-agent-acp' },
   },
 }
 
-const modelsOf = (presetId: string) => presetId === 'acp-grok'
-  ? [{ id: 'grok-4.7', name: 'Grok 4.7' }]
+const modelsOf = (presetId: string) => presetId === 'acp-codex'
+  ? [{ id: 'gpt-6-astra', name: 'GPT-6-Astra' }]
   : [{ id: 'claude-opus-4', name: 'Claude Opus 4' }]
 
 const deps = { modelsOf, dialectOf: () => undefined }
@@ -43,7 +43,7 @@ function ports(over: Partial<SwitchPorts> = {}) {
 }
 
 const fresh = (over: Partial<Parameters<typeof planSwitch>[3]> = {}) => ({
-  currentPreset: 'acp-grok' as string | undefined,
+  currentPreset: 'acp-codex' as string | undefined,
   started: false,
   historyTokens: 1_000,
   targetContextWindow: 200_000 as number | undefined,

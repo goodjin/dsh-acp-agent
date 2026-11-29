@@ -308,7 +308,6 @@ export function presetForModel(
 
 /** Names shown in the selector for the agents we drive. */
 const DISPLAY: Readonly<Record<string, string>> = {
-  grok: 'Grok',
   claude: 'Claude',
   codex: 'Codex',
   cursor: 'Cursor',
@@ -372,7 +371,7 @@ export function catalogAdapter(config: PresetConfig, deps: CatalogDeps): Catalog
       ? runtimeList
       : deps.modelsOf(presetId)
     // 正向白名单：用户在设置里勾了哪些模型就只留哪些。scope 就是 preset id
-    // （acp-codex / acp-grok…），与 cordis.patch.yml 里的预设行、以及落盘的
+    // （acp-codex / acp-claude…），与 cordis.patch.yml 里的预设行、以及落盘的
     // ${DSH_HOME}/<presetId>/selection.json 一一对应。没勾过（undefined）原样
     // 返回——默认全在，升级不破坏现状。勾过 → 只留勾中的那几个，未勾的完全不出现。
     //

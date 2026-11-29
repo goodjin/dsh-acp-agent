@@ -168,7 +168,7 @@ describe('子代理帧接线（run）', () => {
     expect(result.end.kind).toBe('completed')
   })
 
-  it('无 id 的出生帧：首个子会话帧懒建会话（grok）', async () => {
+  it('无 id 的出生帧：首个子会话帧懒建会话', async () => {
     const client = fakeClient()
     const { host, opened, parentEvents } = fakeHost()
     const runner = new AcpTurnRunner(client, { cwd: '/tmp', dialect: codexDialect, subagents: host })

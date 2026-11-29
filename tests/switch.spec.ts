@@ -18,20 +18,20 @@ import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
   presets: {
-    'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419' },
+    'acp-codex': { agent: 'codex', url: 'ws://127.0.0.1:2419' },
     'acp-claude': { agent: 'claude', command: 'claude-agent-acp' },
   },
 }
 
-const modelsOf = (presetId: string) => presetId === 'acp-grok'
-  ? [{ id: 'grok-4.7', name: 'Grok 4.7' }]
+const modelsOf = (presetId: string) => presetId === 'acp-codex'
+  ? [{ id: 'gpt-6-astra', name: 'GPT-6-Astra' }]
   : [{ id: 'claude-opus-4', name: 'Claude Opus 4' }]
 
 const deps = { modelsOf, dialectOf: () => undefined }
 
 // The decision takes (config, deps, selection, state) — state is the fourth.
 const state = (over: Partial<Parameters<typeof decideOnSelection>[3]> = {}) => ({
-  currentPreset: 'acp-grok' as string | undefined,
+  currentPreset: 'acp-codex' as string | undefined,
   started: false,
   ...over,
 })
@@ -39,7 +39,7 @@ const state = (over: Partial<Parameters<typeof decideOnSelection>[3]> = {}) => (
 describe('decideOnSelection', () => {
   it('does nothing when the selected model is already in use', () => {
     const d = decideOnSelection(CONFIG, deps, {
-      provider: providerRoute('acp-grok'), model: 'grok-4.7',
+      provider: providerRoute('acp-codex'), model: 'gpt-6-astra',
     }, state())
     expect(d.kind).toBe('none')
   })
@@ -58,7 +58,7 @@ describe('decideOnSelection', () => {
 
   it('refuses to switch a session that has already produced turns', () => {
     // DSH locks the preset once a turn has run. Silently keeping the old agent
-    // would leave the user typing to grok while the selector says claude.
+    // would leave the user typing to codex while the selector says claude.
     const d = decideOnSelection(CONFIG, deps, {
       provider: providerRoute('acp-claude'), model: 'claude-opus-4',
     }, state({ started: true }))
@@ -75,7 +75,7 @@ describe('decideOnSelection', () => {
 
   it('still does nothing when a locked session keeps its own model', () => {
     const d = decideOnSelection(CONFIG, deps, {
-      provider: providerRoute('acp-grok'), model: 'grok-4.7',
+      provider: providerRoute('acp-codex'), model: 'gpt-6-astra',
     }, state({ started: true }))
     expect(d.kind).toBe('none')
   })
@@ -84,7 +84,7 @@ describe('decideOnSelection', () => {
     // Otherwise a mislabelled entry could switch the session to an agent that
     // cannot answer with that model.
     const d = decideOnSelection(CONFIG, deps, {
-      provider: providerRoute('acp-grok'), model: 'claude-opus-4',
+      provider: providerRoute('acp-codex'), model: 'claude-opus-4',
     }, state())
     expect(d.kind).toBe('none')
   })

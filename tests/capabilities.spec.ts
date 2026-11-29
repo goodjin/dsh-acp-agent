@@ -11,7 +11,6 @@
 import { describe, expect, it } from 'vitest'
 import { claudeDialect } from '../src/dialects/claude.ts'
 import { codexDialect } from '../src/dialects/codex.ts'
-import { grokDialect } from '../src/dialects/grok.ts'
 import { cursorDialect } from '../src/dialects/cursor.ts'
 import { qoderDialect } from '../src/dialects/qoder.ts'
 
@@ -30,15 +29,6 @@ describe('capabilities', () => {
     expect(codexDialect.capabilities.terminalOutputDelta).toBe(true)
   })
 
-  it('grok: 认图片、工具帧两段、命令经工具帧、可重连会话', () => {
-    expect(grokDialect.capabilities.acceptsImageContent).toBe(true)
-    expect(grokDialect.capabilities.toolFrameShape).toBe('two_frame')
-    expect(grokDialect.capabilities.commandVia).toBe('tool_frame')
-    // 2026-10-29 真机探针：同一 serve 内 resume 成功，杀掉 serve 换新进程后
-    // 用旧 sessionId 再 resume 也成功（会话存在 updates.jsonl 里）。
-    expect(grokDialect.capabilities.supportsSessionResume).toBe(true)
-  })
-
   it('cursor: 认图片、工具帧有执行中、只能 load 不能 resume', () => {
     expect(cursorDialect.capabilities.acceptsImageContent).toBe(true)
     expect(cursorDialect.capabilities.toolFrameShape).toBe('in_progress')
@@ -55,8 +45,8 @@ describe('capabilities', () => {
     expect(qoderDialect.capabilities.cancelsTurns).toBe(true)
   })
 
-  it('五家都认取消', () => {
-    for (const d of [claudeDialect, codexDialect, grokDialect, cursorDialect, qoderDialect]) {
+  it('四家都认取消', () => {
+    for (const d of [claudeDialect, codexDialect, cursorDialect, qoderDialect]) {
       expect(d.capabilities.cancelsTurns).toBe(true)
     }
   })
@@ -79,9 +69,8 @@ describe('capabilities', () => {
     })
   })
 
-  it('codex 只有 kind execute，映射成 bash；grok 的标题同理', () => {
+  it('codex 只有 kind execute，映射成 bash', () => {
     expect(codexDialect.capabilities.toolNameMap).toEqual({ execute: 'bash' })
-    expect(grokDialect.capabilities.toolNameMap).toEqual({ run_terminal_command: 'bash' })
   })
 
   it('cursor 的 kind execute/read/edit/search 映射成 DSH 卡片视图', () => {

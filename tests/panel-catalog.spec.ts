@@ -64,7 +64,7 @@ describe.skipIf(!hasBundle)('设置段「选择可用模型」（真实产物 + 
     const stored = new Map<string, readonly string[]>()
     const rawModels: Record<string, { id: string; name: string }[]> = {
       'acp-codex': [{ id: 'gpt-6.1-sol[low]', name: '6.1 Sol (low)' }, { id: 'gpt-6.1-sol[high]', name: '6.1 Sol (high)' }],
-      'acp-grok': [{ id: 'grok-4.7', name: 'Grok 4.7' }],
+      'acp-cursor': [{ id: 'cursor-4.7', name: 'Cursor 4.7' }],
     }
     let lastPost: { preset: string; ids: string[] | undefined } | undefined
     const readSelections = async () => ({
@@ -122,7 +122,7 @@ describe.skipIf(!hasBundle)('设置段「选择可用模型」（真实产物 + 
       const reply = await (face['readSelections'] as () => Promise<unknown>)()
       const parsed = reply as { ok: boolean; presets: { preset: string; models: { id: string }[] }[] }
       expect(parsed.ok).toBe(true)
-      expect(parsed.presets.map(p => p.preset)).toEqual(['acp-codex', 'acp-grok'])
+      expect(parsed.presets.map(p => p.preset)).toEqual(['acp-codex', 'acp-cursor'])
       expect(parsed.presets[0]?.models.map(m => m.id)).toEqual(['gpt-6.1-sol[low]', 'gpt-6.1-sol[high]'])
 
       // 模拟勾选落盘：保存 codex 的一个子集。

@@ -22,13 +22,13 @@ const ROSTER = {
     { id: 'standard', isDefault: true },
     { id: 'superpowers', name: 'Superpowers' },
     { id: 'acp-codex', name: 'Codex', order: 20 },
-    { id: 'acp-grok', name: 'Grok', order: 25 },
+    { id: 'acp-cursor', name: 'Cursor', order: 25 },
   ],
 }
 
 describe('visibleRoster', () => {
   it('drops exactly the named ids', () => {
-    const visible = visibleRoster(ROSTER, ['acp-codex', 'acp-grok'])
+    const visible = visibleRoster(ROSTER, ['acp-codex', 'acp-cursor'])
     expect(visible.presets.map(row => row.id)).toEqual(['standard', 'superpowers'])
   })
 
@@ -37,7 +37,7 @@ describe('visibleRoster', () => {
     // rewritten — isDefault still has to reach the seat's default marking.
     const visible = visibleRoster(ROSTER, ['acp-codex'])
     expect(visible.presets[0]).toEqual({ id: 'standard', isDefault: true })
-    expect(visible.presets[2]).toEqual({ id: 'acp-grok', name: 'Grok', order: 25 })
+    expect(visible.presets[2]).toEqual({ id: 'acp-cursor', name: 'Cursor', order: 25 })
   })
 
   it('returns the roster whole when nothing is named', () => {
@@ -46,7 +46,7 @@ describe('visibleRoster', () => {
 
   it('leaves the roster it was given unmodified', () => {
     const before = JSON.stringify(ROSTER)
-    visibleRoster(ROSTER, ['acp-grok'])
+    visibleRoster(ROSTER, ['acp-cursor'])
     expect(JSON.stringify(ROSTER)).toBe(before)
   })
 
@@ -75,7 +75,7 @@ describe('hideFromRoster', () => {
 
   it('filters what the service answers through its own method', async () => {
     const service = makeService()
-    const done = hideFromRoster(service, ['acp-codex', 'acp-grok'], () => {})
+    const done = hideFromRoster(service, ['acp-codex', 'acp-cursor'], () => {})
     expect(done).toBe(true)
     const roster = await service.remoteExportList()
     expect(roster.presets.map(row => row.id)).toEqual(['standard', 'superpowers'])
@@ -87,7 +87,7 @@ describe('hideFromRoster', () => {
     // and an unhidden id could never come back.
     const service = makeService()
     hideFromRoster(service, ['acp-codex'], () => {})
-    hideFromRoster(service, ['acp-grok'], () => {})
+    hideFromRoster(service, ['acp-cursor'], () => {})
     const roster = await service.remoteExportList()
     expect(roster.presets.map(row => row.id)).toEqual(['standard', 'superpowers', 'acp-codex'])
   })
@@ -109,7 +109,7 @@ describe('hideFromRoster', () => {
     const service = makeService()
     hideFromRoster(service, [], () => {})
     const roster = await service.remoteExportList()
-    expect(roster.presets.map(row => row.id)).toEqual(['standard', 'superpowers', 'acp-grok'])
+    expect(roster.presets.map(row => row.id)).toEqual(['standard', 'superpowers', 'acp-cursor'])
     clearRosterMarks()
   })
 

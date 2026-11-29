@@ -824,13 +824,13 @@ describe('GatewayConversations — one external conversation per session', () =>
 
     // 0 关闭期限：正常回答照旧，不该出现超时报告。
     const second: GatewayChunk[] = []
-    await gate.answer('s2', 'acp-grok', { messages: [user('你好')] }, { chunk: c => { second.push(c) } })
+    await gate.answer('s2', 'acp-claude', { messages: [user('你好')] }, { chunk: c => { second.push(c) } })
     expect(second.map(c => c.type)).toEqual(['finish'])
     expect(reports.filter(message => message.includes('answer stalled'))).toHaveLength(1)
   })
 
   it('期限是「无活动」期限：持续输出思考的活轮次跑过期限也不死', { timeout: 3000 }, async () => {
-    // 2026-10-16 会话 03067bcc：grok 的第 8/11/12 轮全部精确死在 600 秒——
+    // 2026-10-16 会话 03067bcc：外部 agent 的第 8/11/12 轮全部精确死在 600 秒——
     // 期限曾是「自发问起算的总时长」，活着的长思考轮次被整轮杀掉，用户只好
     // 换 agent。期限的本意是看住挂死后端（一条帧都不再来的那种），所以改为
     // 每收到一段输出就重置：这里 40ms 期限、每 15ms 吐一段、总时长远超 40ms，
@@ -847,7 +847,7 @@ describe('GatewayConversations — one external conversation per session', () =>
     const reports: string[] = []
     const chunks: GatewayChunk[] = []
     const gate = new GatewayConversations(async () => slow.session, message => { reports.push(message) }, undefined, undefined, () => ({ stallMs: 40 }))
-    await gate.answer('s1', 'acp-grok', { messages: [user('慢慢想')], position }, { chunk: c => { chunks.push(c) } })
+    await gate.answer('s1', 'acp-codex', { messages: [user('慢慢想')], position }, { chunk: c => { chunks.push(c) } })
     expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
     expect(reports.some(message => message.includes('answer stalled'))).toBe(false)
   })
@@ -864,7 +864,7 @@ describe('GatewayConversations — one external conversation per session', () =>
     const reports: string[] = []
     const gate = new GatewayConversations(async () => busy.session, message => { reports.push(message) }, undefined, undefined, () => ({ stallMs: 40 }))
     const chunks: GatewayChunk[] = []
-    await gate.answer('s1', 'acp-grok', { messages: [user('跑工具')], position }, { chunk: c => { chunks.push(c) } })
+    await gate.answer('s1', 'acp-codex', { messages: [user('跑工具')], position }, { chunk: c => { chunks.push(c) } })
     expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
     expect(reports.some(message => message.includes('answer stalled'))).toBe(false)
   })
@@ -1420,7 +1420,7 @@ describe('GatewayConversations — 停止宽限窗口内的新请求', () => {
         { type: 'tool/result', payload: { turn: at.turn, step: at.step, message: { id: 'r1', role: 'tool', toolCallId: 'c1', content: [{ type: 'text', text: 'ok' }], source: { kind: 'tool', callId: 'c1' } } } },
       ],
     )
-    await gate.answer('s1', 'acp-grok', { messages: [user('查一下')] }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-codex', { messages: [user('查一下')] }, { chunk: () => {} })
     const types = append.written.map(w => w.type)
     expect(types).toContain('tool/call')
     expect(types).toContain('tool/result')
@@ -1493,7 +1493,7 @@ describe('GatewayConversations — 停止宽限窗口内的新请求', () => {
       sessionId => (sessionId === 's1' ? append : undefined),
       sessionId => (sessionId === 's1' ? { turn: 11, step: 1 } : undefined),
     )
-    await gate.answer('s1', 'acp-grok', { messages: [user('查一下')] }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-codex', { messages: [user('查一下')] }, { chunk: () => {} })
     const types = append.written.map(w => w.type)
     expect(types).not.toContain('tool/call')
     expect(types).not.toContain('assistant/message')

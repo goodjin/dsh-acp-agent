@@ -51,10 +51,6 @@
       "types": "./src/usage-claude.ts",
       "default": "./lib/src/usage-claude.js"
     },
-    "./grok-quota": {
-      "types": "./src/grok-quota.ts",
-      "default": "./lib/src/grok-quota.js"
-    },
     "./health": {
       "types": "./src/health.ts",
       "default": "./lib/src/health.js"

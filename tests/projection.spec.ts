@@ -15,7 +15,6 @@ import { describe, expect, it } from 'vitest'
 import { projectStepContent, projectTurn, withoutNonFinite } from '../src/projection.ts'
 import { claudeDialect } from '../src/dialects/claude.ts'
 import { codexDialect } from '../src/dialects/codex.ts'
-import { grokDialect } from '../src/dialects/grok.ts'
 import type { AcpFrame } from '../src/acp-client.ts'
 
 /** The real captures, read from disk so a test can never drift from them. */
@@ -115,11 +114,11 @@ describe('projectStepContent', () => {
     // The host's fork re-validates every message event; a source without
     // `kind` appends fine and then fails the session at fork time
     // ("message has invalid source"). This is that contract, pinned.
-    const events = projectStepContent(frames, { turn: 1, step: 1, dialect: grokDialect })
+    const events = projectStepContent(frames, { turn: 1, step: 1, dialect: codexDialect })
     const payload = (events.find(event => event.type === 'assistant/message')!.payload) as {
       message: { source: { kind: string; provider: string; model: string } }
     }
-    expect(payload.message.source).toEqual({ kind: 'model', provider: 'acp-grok', model: 'grok' })
+    expect(payload.message.source).toEqual({ kind: 'model', provider: 'acp-codex', model: 'codex' })
   })
 
   it('carries the step the caller announced, not a hardcoded one', () => {
@@ -154,13 +153,13 @@ describe('writing the turn usage into the durable message', () => {
   })
 
   it('writes no usage at all when the agent reports only a bare total', () => {
-    // grok's `_meta.totalTokens` cannot be split into the pair DSH requires,
+    // An agent's `_meta.totalTokens` cannot be split into the pair DSH requires,
     // and a one-sided usage is what once turned the session's own token
     // projection into NaN. Nothing honest to write means nothing written.
-    const grokFrames: AcpFrame[] = [
+    const bareTotalFrames: AcpFrame[] = [
       { jsonrpc: '2.0', method: 'session/update', params: { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'PONG' }, _meta: { totalTokens: 21576 } } } },
     ]
-    const events = projectStepContent(grokFrames, { turn: 1, step: 1, dialect: grokDialect })
+    const events = projectStepContent(bareTotalFrames, { turn: 1, step: 1, dialect: codexDialect })
     const payload = (events.find(event => event.type === 'assistant/message')!.payload) as { usage?: unknown }
     expect(payload.usage).toBeUndefined()
   })

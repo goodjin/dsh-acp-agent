@@ -15,18 +15,18 @@ import { decideModelFollow, decidePresetFollow, followModelSelection, followPres
 import type { FollowServices } from '../src/follow.ts'
 import type { SelectionLike } from '../src/model-selection.ts'
 
-const GROK = { presetId: 'acp-grok', models: [{ id: 'grok-4.7' }, { id: 'grok-4.6' }] }
+const CURSOR = { presetId: 'acp-cursor', models: [{ id: 'cursor-4.7' }, { id: 'cursor-4.6' }] }
 
 describe('decidePresetFollow — a preset pick selects its first model', () => {
   it('writes the first model when nothing is pending', () => {
     // A fresh session on a preset shows the host default in its composer; the
     // preset's own first model is what makes the two picks agree.
-    expect(decidePresetFollow(GROK, undefined)).toEqual({ kind: 'write', modelId: 'grok-4.7' })
+    expect(decidePresetFollow(CURSOR, undefined)).toEqual({ kind: 'write', modelId: 'cursor-4.7' })
   })
 
   it('keeps a pending model the preset serves', () => {
-    const pending: SelectionLike = { provider: 'acp:acp-grok', model: 'grok-4.6' }
-    expect(decidePresetFollow(GROK, pending)).toEqual({ kind: 'keep' })
+    const pending: SelectionLike = { provider: 'acp:acp-cursor', model: 'cursor-4.6' }
+    expect(decidePresetFollow(CURSOR, pending)).toEqual({ kind: 'keep' })
   })
 
   it('keeps a pending collapsed base pick the preset serves at any effort', () => {
@@ -41,29 +41,29 @@ describe('decidePresetFollow — a preset pick selects its first model', () => {
     // A native pick, or another preset's model, older than the preset choice:
     // the preset pick is the newer intent, and leaving the stale one pending
     // would refuse the next turn for a wish the user has already replaced.
-    expect(decidePresetFollow(GROK, { provider: 'acp:acp-codex', model: 'gpt-6' })).toEqual({ kind: 'write', modelId: 'grok-4.7' })
-    expect(decidePresetFollow(GROK, { provider: 'deepseek', model: 'deepseek-chat' })).toEqual({ kind: 'write', modelId: 'grok-4.7' })
+    expect(decidePresetFollow(CURSOR, { provider: 'acp:acp-codex', model: 'gpt-6' })).toEqual({ kind: 'write', modelId: 'cursor-4.7' })
+    expect(decidePresetFollow(CURSOR, { provider: 'deepseek', model: 'deepseek-chat' })).toEqual({ kind: 'write', modelId: 'cursor-4.7' })
   })
 })
 
 describe('decideModelFollow — a model pick follows its preset', () => {
   it('does nothing for a model this preset serves', () => {
-    expect(decideModelFollow(GROK, { provider: 'acp:acp-grok', model: 'grok-4.6' }, 'acp-grok'))
+    expect(decideModelFollow(CURSOR, { provider: 'acp:acp-cursor', model: 'cursor-4.6' }, 'acp-cursor'))
       .toEqual({ kind: 'none' })
   })
 
   it('does nothing for a native model — the turn refuses with the reason', () => {
-    expect(decideModelFollow(GROK, { provider: 'deepseek', model: 'deepseek-chat' }, 'acp-grok'))
+    expect(decideModelFollow(CURSOR, { provider: 'deepseek', model: 'deepseek-chat' }, 'acp-cursor'))
       .toEqual({ kind: 'none' })
   })
 
   it('does nothing once the session is no longer on this preset', () => {
-    expect(decideModelFollow(GROK, { provider: 'acp:acp-codex', model: 'gpt-6' }, 'acp-codex'))
+    expect(decideModelFollow(CURSOR, { provider: 'acp:acp-codex', model: 'gpt-6' }, 'acp-codex'))
       .toEqual({ kind: 'none' })
   })
 
   it('switches in place when the session is still blank', () => {
-    expect(decideModelFollow(GROK, { provider: 'acp:acp-codex', model: 'gpt-6' }, 'acp-grok'))
+    expect(decideModelFollow(CURSOR, { provider: 'acp:acp-codex', model: 'gpt-6' }, 'acp-cursor'))
       .toEqual({ kind: 'switch', target: 'acp-codex' })
   })
 
@@ -73,7 +73,7 @@ describe('decideModelFollow — a model pick follows its preset', () => {
     // fork is created, then select fails with "This session has already
     // started". Planning one anyway strands an empty copy beside a refused
     // pick, so the started case is reported locked and the turn refuses.
-    expect(decideModelFollow(GROK, { provider: 'acp:acp-codex', model: 'gpt-6' }, 'acp-grok', true))
+    expect(decideModelFollow(CURSOR, { provider: 'acp:acp-codex', model: 'gpt-6' }, 'acp-cursor', true))
       .toEqual({ kind: 'locked', target: 'acp-codex' })
   })
 })
@@ -103,7 +103,7 @@ function services(overrides: {
     },
   }
   const agent = { id: 's1', session }
-  const mounted = overrides.mounted ?? ['acp-grok', 'acp-codex']
+  const mounted = overrides.mounted ?? ['acp-cursor', 'acp-codex']
   const services: FollowServices = {
     projections: (_session, key) => {
       if (key === 'turnBoundary') {
@@ -132,22 +132,22 @@ function services(overrides: {
 describe('followPresetSelection — the write that lands on the session', () => {
   it('appends this preset\'s first model to a blank session', async () => {
     const fixture = services()
-    await followPresetSelection(fixture.services, 'acp-grok', GROK.models, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
+    await followPresetSelection(fixture.services, 'acp-cursor', CURSOR.models, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
     expect(fixture.appends).toEqual([
-      { type: 'model/selection', data: { provider: 'acp:acp-grok', model: 'grok-4.7' } },
+      { type: 'model/selection', data: { provider: 'acp:acp-cursor', model: 'cursor-4.7' } },
     ])
     expect(fixture.reports).toHaveLength(1)
   })
 
   it('keeps a pending model the preset serves, writing nothing', async () => {
-    const fixture = services({ pending: { lastUsed: null, pending: { provider: 'acp:acp-grok', model: 'grok-4.6' } } })
-    await followPresetSelection(fixture.services, 'acp-grok', GROK.models, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
+    const fixture = services({ pending: { lastUsed: null, pending: { provider: 'acp:acp-cursor', model: 'cursor-4.6' } } })
+    await followPresetSelection(fixture.services, 'acp-cursor', CURSOR.models, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
     expect(fixture.appends).toEqual([])
   })
 
   it('leaves a started session alone', async () => {
     const fixture = services({ started: true })
-    await followPresetSelection(fixture.services, 'acp-grok', GROK.models, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
+    await followPresetSelection(fixture.services, 'acp-cursor', CURSOR.models, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
     expect(fixture.appends).toEqual([])
   })
 
@@ -156,7 +156,7 @@ describe('followPresetSelection — the write that lands on the session', () => 
     // onto a started session would rewrite a choice the user may have made on
     // purpose. Scenario 1 still works: the turn reads the host default.
     const fixture = services()
-    await followPresetSelection({ ...fixture.services, projections: undefined }, 'acp-grok', GROK.models, 's1', { session: {} }, message => fixture.reports.push(message))
+    await followPresetSelection({ ...fixture.services, projections: undefined }, 'acp-cursor', CURSOR.models, 's1', { session: {} }, message => fixture.reports.push(message))
     expect(fixture.appends).toEqual([])
   })
 })
@@ -165,8 +165,8 @@ describe('followModelSelection — the move that lands on the session', () => {
   const pick = { provider: 'acp:acp-codex', model: 'gpt-6' }
 
   it('selects the target preset on a blank session', async () => {
-    const fixture = services({ currentPreset: 'acp-grok' })
-    await followModelSelection(fixture.services, 'acp-grok', pick, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
+    const fixture = services({ currentPreset: 'acp-cursor' })
+    await followModelSelection(fixture.services, 'acp-cursor', pick, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
     expect(fixture.selected).toHaveLength(1)
     expect(fixture.selected[0]![1]).toBe('acp-codex')
     expect(fixture.forks).toEqual([])
@@ -176,8 +176,8 @@ describe('followModelSelection — the move that lands on the session', () => {
     // The host locks a started session's preset, and a fork replays the lock
     // (the copy's prefix carries the source's turn boundaries). The pick stays
     // pending; the mounted switch performs it at the next turn.
-    const fixture = services({ currentPreset: 'acp-grok', started: true })
-    await followModelSelection(fixture.services, 'acp-grok', pick, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
+    const fixture = services({ currentPreset: 'acp-cursor', started: true })
+    await followModelSelection(fixture.services, 'acp-cursor', pick, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
     expect(fixture.selected).toEqual([])
     expect(fixture.forks).toEqual([])
     expect(fixture.reports.join('\n')).toContain('has started')
@@ -185,8 +185,8 @@ describe('followModelSelection — the move that lands on the session', () => {
   })
 
   it('says so, and moves nothing, when the target preset is not on this host', async () => {
-    const fixture = services({ currentPreset: 'acp-grok', mounted: ['acp-grok'] })
-    await followModelSelection(fixture.services, 'acp-grok', pick, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
+    const fixture = services({ currentPreset: 'acp-cursor', mounted: ['acp-cursor'] })
+    await followModelSelection(fixture.services, 'acp-cursor', pick, 's1', { session: fixture.services.sessions?.('s1') }, message => fixture.reports.push(message))
     expect(fixture.selected).toEqual([])
     expect(fixture.forks).toEqual([])
     expect(fixture.reports.join('\n')).toContain('acp-codex')

@@ -2,7 +2,7 @@
  * Which presets a given host offers.
  *
  * With one tab per host, a preset that only makes sense on one machine — a
- * local codex, a grok relay reachable only from the office — must not appear
+ * local codex, a remote relay reachable only from the office — must not appear
  * on the others. The default stays permissive: a preset with no constraint is
  * available everywhere, so adding a host filter is opt-in.
  */
@@ -15,8 +15,8 @@ const CONFIG: PresetConfig = {
   presets: {
     anywhere: { agent: 'claude', command: 'claude-agent-acp' },
     'only-alpha': { agent: 'codex', command: 'codex-acp', hosts: ['alpha'] },
-    'on-both': { agent: 'grok', url: 'ws://127.0.0.1:2419', hosts: ['alpha', 'beta'] },
-    'on-none': { agent: 'grok', url: 'ws://127.0.0.1:2420', hosts: [] },
+    'on-both': { agent: 'cursor', url: 'ws://127.0.0.1:2419', hosts: ['alpha', 'beta'] },
+    'on-none': { agent: 'cursor', url: 'ws://127.0.0.1:2420', hosts: [] },
   },
 }
 

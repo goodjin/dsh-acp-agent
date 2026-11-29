@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { catalogAdapter, providerRoute } from '../src/catalog.ts'
-import { grokDialect } from '../src/index.ts'
+import { codexDialect } from '../src/index.ts'
 import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
@@ -27,7 +27,7 @@ const CONFIG: PresetConfig = {
 
 const adapter = catalogAdapter(CONFIG, {
   modelsOf: presetId => CONFIG.presets[presetId]?.models ?? [],
-  dialectOf: () => grokDialect,
+  dialectOf: () => codexDialect,
 })
 
 describe('适配器模型元数据带上下文窗口', () => {
@@ -39,7 +39,7 @@ describe('适配器模型元数据带上下文窗口', () => {
   it('没声明窗口的模型不带 context 字段（宿主按未声明处理）', async () => {
     const bare = catalogAdapter({
       presets: { 'acp-minimax': { agent: 'minimaxi', models: [{ id: 'MiniMax-M3.1-Flash', name: 'M3.1 Flash' }] } },
-    }, { modelsOf: () => [], dialectOf: () => grokDialect })
+    }, { modelsOf: () => [], dialectOf: () => codexDialect })
     const resolved = await bare.resolveModel(providerRoute('acp-minimax'), 'MiniMax-M3.1-Flash')
     expect(resolved.context).toBeUndefined()
   })

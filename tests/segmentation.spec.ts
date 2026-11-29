@@ -23,7 +23,6 @@ import { describe, expect, it } from 'vitest'
 import { AcpSegmenter } from '../src/segmentation.ts'
 import { claudeDialect } from '../src/dialects/claude.ts'
 import { codexDialect } from '../src/dialects/codex.ts'
-import { grokDialect } from '../src/dialects/grok.ts'
 import type { AcpDialect } from '../src/dialects/types.ts'
 import type { AcpFrame } from '../src/acp-client.ts'
 
@@ -104,21 +103,6 @@ describe('AcpSegmenter', () => {
     const claudeFrames = subagentCaptured['claude-failed']!.frames
     expect(closeIndexes(observeAll(claudeDialect, claudeFrames))).toEqual([21])
     expect(kindOf(claudeFrames[21]!)).toBe('agent_message_chunk')
-  })
-
-  it('grok 真实帧：私有方法上的子代理帧不参与，闭合仍在工具收尾后的文本处', () => {
-    const frames = subagentCaptured['grok']!.frames
-    const flags = observeAll(grokDialect, frames)
-
-    // grok rides its subagent lifecycle on `_x.ai/session_notification`; the
-    // dialect's frameUpdate hook admits those frames, but they are neither
-    // tool nor content — the close still waits for the post-tool text.
-    expect(kindOf(frames[59]!)).toBe('subagent_spawned')
-    expect(flags[59]).toBe(false)
-    expect(kindOf(frames[74]!)).toBe('subagent_finished')
-    expect(flags[74]).toBe(false)
-    expect(closeIndexes(flags)).toEqual([76])
-    expect(kindOf(frames[76]!)).toBe('agent_message_chunk')
   })
 
   it('手工：text → tool(in_progress) → 收尾 → text（reply 前终止），第二条 text 闭合一次', () => {

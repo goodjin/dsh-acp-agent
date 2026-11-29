@@ -9,7 +9,7 @@
  *
  * 适配器层的行为已有 catalog-context-window.spec.ts 覆盖，但那一层只证明
  * 「清单里写了就交得出去」。清单本身漏写时，没有任何测试会红——codex / claude
- * / grok / cursor / qoder-cn / doubao 这些 ACP 行就是这样漏下来的，每条都让
+ * / cursor / qoder-cn / doubao 这些 ACP 行就是这样漏下来的，每条都让
  * 切到该行的模型直接失败。
  *
  * 所以这一层断言清单本身：每条模型行都声明了窗口，且是宿主认的正整数。
@@ -90,7 +90,6 @@ function declaredModelsByRow(): Map<string, DeclaredModel[]> {
 const AGENT_ROWS = [
   'acp-codex',
   'acp-claude',
-  'acp-grok',
   'acp-cursor',
   'acp-zcode',
   'acp-minimax',

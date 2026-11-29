@@ -18,7 +18,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { AcpClient, TerminalService, StdioAcpTransport, GrokServeTransport } from '../src/index.ts'
+import { AcpClient, StdioAcpTransport } from '../src/index.ts'
 import type { AcpDialect, AcpTransport } from '../src/index.ts'
 import { AcpTurnRunner } from '../src/runner.ts'
 import type { ChildSessionLike, SubagentSessionHost } from '../src/subagent-sessions.ts'
@@ -30,7 +30,6 @@ import { makeContentWriter, UNDELIVERED } from '../src/content-writer.ts'
 import { projectStepContent } from '../src/index.ts'
 import { claudeDialect } from '../src/index.ts'
 import { codexDialect, cursorDialect, qoderDialect } from '../src/index.ts'
-import { grokDialect } from '../src/index.ts'
 import { bridgePermissions } from '../src/index.ts'
 import { DELEGATION_ROUTE_PATH } from '../src/delegation-route.ts'
 import type { StepEndReason, TurnContext } from '../src/dispatch.ts'
@@ -55,7 +54,6 @@ async function runDispatch(command: string, dialect: AcpDialect, options: { mode
   const cwd = await mkdtemp(join(tmpdir(), 'th-acp-dispatch-'))
   const transport = new StdioAcpTransport({ command, args: stdioArgsForDialect(dialect), cwd, onDiagnostic: () => {} })
   const client = new AcpClient(transport, dialect)
-  if (dialect.id === 'grok') client.terminals = new TerminalService()
   // Through the very bridge production uses, so this exercises the fail-closed
   // path rather than a test-only shortcut.
   client.onPermissionRequest = request => bridgePermissions(request, async () => 'allowed-once')
@@ -66,7 +64,7 @@ async function runDispatch(command: string, dialect: AcpDialect, options: { mode
   // frame sink here would make every streaming assertion below pass vacuously
   // — the frames reach the client but never the turn.
   const runner = new AcpTurnRunner(
-    adaptClient(client, grokDialect),
+    adaptClient(client, dialect),
     {
       cwd,
       ...(options.modeId === undefined ? {} : { modeId: options.modeId }),
@@ -531,7 +529,7 @@ describe.skipIf(!LIVE)('dispatch stack against real agents', () => {
    * claude turn whose user message carries an image. claude's table cell says
    * no, so the wire prompt must stay text-only, and the writer must expand the
    * held-back attachment into the paired 未送达 row — never the internal marker.
-   * (The wire-level half — codex/grok/cursor really reading an image — lives in
+   * (The wire-level half — codex/cursor really reading an image — lives in
    * the ACP package's live spec.)
    */
   it('claude: a declined image rides no wire prompt and lands as the 未送达 row', async () => {
@@ -625,7 +623,6 @@ describe.skipIf(!LIVE)('dispatch stack against real agents', () => {
 // 照抄生产（tests/mcp-attach.spec.ts 钉死的那份），帧内容零修改。
 
 const QODER_ACP = process.env['THREADHARBOR_QODER_ACP'] ?? 'qoderclicn'
-const GROK_CLI = process.env['THREADHARBOR_GROK_ACP'] ?? 'grok'
 
 /** 假宿主认的会话 id：桥接进程原样转发挂载时 env 里那一份，收到即证明 env 通了 */
 const PROBE_DSH_SESSION = 'probe-dsh-session'
@@ -762,8 +759,6 @@ type ProbeAgent = {
   readonly dialect: AcpDialect
   /** claude 不给 'default' 连问都不问 */
   readonly modeId?: string
-  /** grok 不是 stdio 服务端，是 agent serve + WebSocket */
-  readonly viaWebSocket?: boolean
   /** qoder 要过滤 IDE 注入的启动环境 */
   readonly scrubEnv?: boolean
 }
@@ -799,19 +794,16 @@ async function runMcpProbe(agent: ProbeAgent): Promise<ProbeOutcome> {
     ],
   }
 
-  const transport = agent.viaWebSocket === true
-    ? await GrokServeTransport.create({ command: agent.command, cwd, onDiagnostic: () => {} })
-    : new StdioAcpTransport({
-        command: agent.command,
-        args: stdioArgsForDialect(agent.dialect),
-        cwd,
-        onDiagnostic: () => {},
-        // qoder 继承 IDE 启动标记会直接死（spawn-args.ts 的实测）；探针与
-        // 生产同一份过滤，结论才不依赖跑测时用的是哪个外壳
-        ...(agent.scrubEnv === true ? { env: stdioEnvFor(agent.dialect.id) ?? undefined } : {}),
-      })
+  const transport = new StdioAcpTransport({
+    command: agent.command,
+    args: stdioArgsForDialect(agent.dialect),
+    cwd,
+    onDiagnostic: () => {},
+    // qoder 继承 IDE 启动标记会直接死（spawn-args.ts 的实测）；探针与
+    // 生产同一份过滤，结论才不依赖跑测时用的是哪个外壳
+    ...(agent.scrubEnv === true ? { env: stdioEnvFor(agent.dialect.id) ?? undefined } : {}),
+  })
   const client = new AcpClient(transport, agent.dialect)
-  if (agent.dialect.id === 'grok') client.terminals = new TerminalService()
   // 与 runStepsLive 同一套应答器：qoder 不应答权限请求会把 session/prompt 挂死
   client.onPermissionRequest = request => bridgePermissions(request, async () => 'allowed-once')
   client.onExtensionRequest = frame => {
@@ -904,7 +896,7 @@ function pingSent(outcome: ProbeOutcome): boolean {
   return outcome.tee.some(entry => entry.dir === 'in' && entry.method === 'ping')
 }
 
-describe.skipIf(!LIVE)('MCP 委派探针：五家真机认不认客户端挂的 MCP 服务器', () => {
+describe.skipIf(!LIVE)('MCP 委派探针：四家真机认不认客户端挂的 MCP 服务器', () => {
   it('codex：认 MCP、列工具、调 delegate，子代理输出回到回合', async () => {
     const outcome = await runMcpProbe({ command: CODEX_ACP, dialect: codexDialect })
     expectBridgeHandshake(outcome)
@@ -938,10 +930,4 @@ describe.skipIf(!LIVE)('MCP 委派探针：五家真机认不认客户端挂的 
     console.log(`[mcp-probe] qoder 发 ping：${pingSent(outcome)}`)
   }, 300_000)
 
-  it('grok：认 MCP、列工具、调 delegate，子代理输出回到回合（WebSocket）', async () => {
-    const outcome = await runMcpProbe({ command: GROK_CLI, dialect: grokDialect, viaWebSocket: true })
-    expectBridgeHandshake(outcome)
-    expectDelegated(outcome)
-    console.log(`[mcp-probe] grok 发 ping：${pingSent(outcome)}`)
-  }, 300_000)
 })

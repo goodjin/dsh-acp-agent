@@ -11,8 +11,8 @@
  * (a descoped ruling — see task-3-report.md), so the completed result is what
  * carries their state.
  *
- * The claude sequence is the brief's; the codex and grok sequences are the
- * real captures (`fixtures/captured-frames.json`, 2026-10-09).
+ * The claude sequence is the brief's; the codex sequence is a real capture
+ * (`fixtures/captured-frames.json`, 2026-10-09).
  */
 
 import { readFileSync } from 'node:fs'
@@ -21,7 +21,6 @@ import { describe, expect, it } from 'vitest'
 import { projectToolResultFrame, projectTurnIncremental } from '../src/projection.ts'
 import { claudeDialect } from '../src/dialects/claude.ts'
 import { codexDialect } from '../src/dialects/codex.ts'
-import { grokDialect } from '../src/dialects/grok.ts'
 import type { AcpFrame } from '../src/acp-client.ts'
 
 const captured = JSON.parse(
@@ -60,19 +59,6 @@ describe('projectTurnIncremental', () => {
     const events = projectTurnIncremental(frames, { turn: 1, dialect: claudeDialect })
     expect(events.map(event => event.type)).toEqual(['tool/call', 'tool/result'])
     expect((events[0]!.payload as { callId: string }).callId).toBe('t2')
-  })
-
-  it('folds later non-terminal updates into the call without emitting them', () => {
-    // grok's real capture ticks two in_progress updates mid-run. They change
-    // the accumulated call (their output reaches the result) but emit no
-    // event of their own — the log has no in-place card update to carry them.
-    const events = projectTurnIncremental(captured['grok']!['tool'] as AcpFrame[], { turn: 1, dialect: grokDialect })
-    expect(events.map(event => event.type)).toEqual(['tool/call', 'tool/result'])
-    const call = events[0]!.payload as { name: string }
-    // The latched opening name, as the card carries it after toolNameMap.
-    expect(call.name).toBe('bash')
-    const result = events[1]!.payload as { message: { content: { text: string }[] } }
-    expect(result.message.content.map(part => part.text).join('')).toContain('THREADHARBOR_TOOL_OK')
   })
 
   it('shapes tool/call and tool/result like the end-of-turn projection does', () => {
@@ -169,15 +155,6 @@ describe('projectToolResultFrame', () => {
     expect(payload.message.content.map(part => part.text).join('')).toContain('total 544')
   })
 
-  it('grok 收尾帧同样成立', () => {
-    const frames = captured['grok']!['tool'] as AcpFrame[]
-    const event = projectToolResultFrame(frames[4]!, { ...live, dialect: grokDialect })
-    expect(event?.type).toBe('tool/result')
-    const payload = event!.payload as { message: { toolCallId: string; content: { text: string }[] } }
-    expect(payload.message.toolCallId).toBe('call-d0f9391e-a336-4eed-bc3a-81344b79a72f-0')
-    expect(payload.message.content.map(part => part.text).join('')).toContain('THREADHARBOR_TOOL_OK')
-  })
-
   it('开场帧与 in_progress 帧都不是收尾帧，返回 undefined', () => {
     // The live writer must not write a result before the agent finished —
     // the frames before the terminal one carry progress, not an outcome.
@@ -189,8 +166,6 @@ describe('projectToolResultFrame', () => {
     expect(projectToolResultFrame(claude[0]!, { ...live, dialect: claudeDialect })).toBeUndefined()
     expect(projectToolResultFrame(claude[1]!, { ...live, dialect: claudeDialect })).toBeUndefined()
     expect(projectToolResultFrame(claude[2]!, { ...live, dialect: claudeDialect })).toBeUndefined()
-    const grok = captured['grok']!['tool'] as AcpFrame[]
-    expect(projectToolResultFrame(grok[2]!, { ...live, dialect: grokDialect })).toBeUndefined()
   })
 
   it('failed 收尾帧投影成错误结果，与回合末投影同形', () => {

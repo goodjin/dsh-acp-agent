@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeSwitchShared } from '../src/switch-shared.ts'
 
-const GROK = { agent: 'grok', url: 'ws://127.0.0.1:2419' } as const
+const CURSOR = { agent: 'cursor', url: 'ws://127.0.0.1:2419' } as const
 const CODEX = {
   agent: 'codex',
   command: 'codex-acp',
@@ -17,9 +17,9 @@ const CODEX = {
 describe('mounted-preset directory', () => {
   it('shows every registered preset to the planner', () => {
     const shared = makeSwitchShared()
-    shared.registerPreset('acp-grok', GROK, [])
+    shared.registerPreset('acp-cursor', CURSOR, [])
     shared.registerPreset('acp-codex', CODEX, [{ id: 'gpt-6', name: 'GPT-6', contextWindow: 272_000 }])
-    expect(Object.keys(shared.config().presets)).toEqual(['acp-grok', 'acp-codex'])
+    expect(Object.keys(shared.config().presets)).toEqual(['acp-cursor', 'acp-codex'])
     expect(shared.modelsOf('acp-codex').map(model => model.id)).toEqual(['gpt-6'])
     expect(shared.modelsOf('acp-unknown')).toEqual([])
   })

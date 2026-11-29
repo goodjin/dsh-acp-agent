@@ -145,10 +145,10 @@ const QODER_PERMISSION_REQUEST = JSON.stringify({
   },
 })
 /**
- * The frame grok sent while a turn was in flight (captured 2026-10-09).
+ * The frame an agent sent while a turn was in flight (captured 2026-10-09).
  *
- * grok delegates its shell work *to the client*: it sends `terminal/create` as a
- * JSON-RPC **request** carrying an id, and waits for the output. A client that
+ * The agent delegates its shell work *to the client*: it sends `terminal/create`
+ * as a JSON-RPC **request** carrying an id, and waits for the output. A client that
  * only understands responses and permission requests treats this as a
  * notification, nobody answers, and the turn never ends — the same silent hang
  * as answering a permission request with a notification, pointing the other way.
@@ -167,7 +167,7 @@ const TERMINAL_CREATE = JSON.stringify({
 describe('AcpClient handling agent-initiated requests', () => {
   it('runs the command and answers with its output, echoing the request id', async () => {
     const transport = fakeTransport()
-    const client = new AcpClient(transport, { id: 'grok' })
+    const client = new AcpClient(transport, { id: 'cursor' })
     const ran: string[] = []
     client.terminals = new TerminalService({
       spawn: spec => {
@@ -190,7 +190,7 @@ describe('AcpClient handling agent-initiated requests', () => {
     // Silence here is what strands the turn. An error at least lets the agent
     // report that it could not run the command.
     const transport = fakeTransport()
-    const client = new AcpClient(transport, { id: 'grok' })
+    const client = new AcpClient(transport, { id: 'cursor' })
     transport.deliver(TERMINAL_CREATE)
     await flush()
 
@@ -202,7 +202,7 @@ describe('AcpClient handling agent-initiated requests', () => {
 
   it('still answers when the command handler itself throws', async () => {
     const transport = fakeTransport()
-    const client = new AcpClient(transport, { id: 'grok' })
+    const client = new AcpClient(transport, { id: 'cursor' })
     client.terminals = new TerminalService({
       spawn: () => { throw new Error('no shell available') },
     })
@@ -215,7 +215,7 @@ describe('AcpClient handling agent-initiated requests', () => {
 
   it('does not confuse an agent-initiated request with a notification', async () => {
     const transport = fakeTransport()
-    const client = new AcpClient(transport, { id: 'grok' })
+    const client = new AcpClient(transport, { id: 'cursor' })
     const notifications: unknown[] = []
     client.onNotification = frame => { notifications.push(frame) }
     client.terminals = new TerminalService({
@@ -232,7 +232,7 @@ describe('AcpClient handling agent-initiated requests', () => {
     // only notifications would miss replies; one that saw nothing would make
     // every turn look instant and empty.
     const transport = fakeTransport()
-    const client = new AcpClient(transport, { id: 'grok' })
+    const client = new AcpClient(transport, { id: 'cursor' })
     const seen: unknown[] = []
     client.onFrame(frame => { seen.push(frame) })
 
@@ -247,7 +247,7 @@ describe('AcpClient handling agent-initiated requests', () => {
   it('keeps reporting frames after one listener throws', async () => {
     // A listener is an observer; one that throws must not take the turn with it.
     const transport = fakeTransport()
-    const client = new AcpClient(transport, { id: 'grok' })
+    const client = new AcpClient(transport, { id: 'cursor' })
     const seen: unknown[] = []
     client.onFrame(() => { throw new Error('listener blew up') })
     client.onFrame(frame => { seen.push(frame) })
@@ -328,7 +328,7 @@ describe('a connection that dies', () => {
 
   it('says why, rather than only that it ended', async () => {
     const transport = fakeTransport()
-    const client = new AcpClient(transport, { id: 'grok' })
+    const client = new AcpClient(transport, { id: 'cursor' })
     const pending = client.request('session/prompt', { sessionId: 's' })
     transport.die('acp agent exited (code=137 signal=null): killed')
     await expect(pending).rejects.toThrow(/code=137/)

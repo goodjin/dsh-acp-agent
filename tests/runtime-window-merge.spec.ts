@@ -3,7 +3,7 @@
  *
  * 会话一开，agent 自报的清单会写进目录账本，并整体顶掉声明清单——这是
  * 「选择器以 agent 实际服务什么为准」的正确顺序。但窗口跟着被顶掉是错的：
- * agent 在线上帧里自报窗口（grok 的 availableModels[].meta.contextWindows），
+ * agent 在线上帧里自报窗口（availableModels[].meta.contextWindows），
  * 各家 dialect 一直没解析它；声明清单里写好的窗口也随整表替换丢失。结果
  * 一开过会话，压缩就重新拿不到窗口，"no context capacity" 复发
  * （2026-11-07 现场的残留路径）。

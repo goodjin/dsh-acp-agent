@@ -7,7 +7,7 @@
  *
  * 根因（真机探针确认，见会话记录）：codex-acp 把思考强度拼进模型 id——`gpt-6-astra[low]`、
  * `[medium]`、`[high]`、`[xhigh]`、`[max]`、`[ultra]` 是六个**真实不同的 wire id**，不是
- * 显示标签。claude / grok 则是裸 id（default/opus/sonnet…），不带任何强度后缀。
+ * 显示标签。claude 则是裸 id（default/opus/sonnet…），不带任何强度后缀。
  *
  * 因此「去重 + 强度独立」必须数据驱动、按 agent 各自处理，不能写死一张后缀表：
  * - 带 `[后缀]` 的项按基础模型归并，基础模型只出现一次，各后缀收进 reasoning.efforts；

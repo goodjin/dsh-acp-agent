@@ -143,7 +143,7 @@ export function registerSelectionRoute(ctx: SelectionContext, deps: SelectionRou
     if (config === undefined) return []
     // modelsOfPreset only returns the declared list for a preset that has a
     // frame dialect or is a model-backed agent; without the real dialect it
-    // would read codex/grok/claude as "no models" (2026-11-27 field report:
+    // would read codex/claude as "no models" (2026-11-27 field report:
     // six empty subsections). The dialect table is module-level, so the route
     // reaches it the same way the factory does.
     const preset = config.presets[presetId]
@@ -247,7 +247,6 @@ function presetDisplayName(preset: string, agent: string | undefined): string {
   const labels: Readonly<Record<string, string>> = {
     codex: 'Codex',
     claude: 'Claude',
-    grok: 'Grok',
     cursor: 'Cursor',
     zcode: 'ZCode',
     minimaxi: 'MiniMax',

@@ -120,7 +120,7 @@ sdk_invalid_args: Agent SDK entrypoint env is set but required flags are missing
     { type: "select", id: "model", category: "model", currentValue: "auto",    options: [ … 15 个 ] } ] }
 ```
 
-模型列表在 `models.availableModels`，字段与 grok / codex / cursor 一致（`modelId` / `name` / `description`）。**`modelId` 没有 Cursor 那种方括号参数后缀**，可以原样展示、原样回传。
+模型列表在 `models.availableModels`，字段与 codex / cursor 一致（`modelId` / `name` / `description`）。**`modelId` 没有 Cursor 那种方括号参数后缀**，可以原样展示、原样回传。
 
 **`configOptions` 是 ACP 标准的模型/模式选择通道，也是唯一有文档依据的写入路径。** dialect 的 `readModels` 优先从 `configOptions[category=model]` 读（与 claude 同一处），`models.availableModels` 作回退；用户选型由 runner 发 `session/set_config_option { sessionId, configId: "model", value: <modelId> }`（2026-10-20 真机验证：agent 接受写入并回 `config_option_update` 确认）。以前往 `session/prompt` 的 params 里塞 `modelId` 的做法已废——ACP schema 的 `PromptRequest` 只有 `sessionId` 和 `prompt`，那个参数属于自创扩展，Qoder 文档从未认领。
 
@@ -275,7 +275,7 @@ Qoder 执行长工具（下载/构建/测试）期间**一个 ACP 帧都不发**
 5. **按需认证**：`authenticateMethodIdFrom` + `authenticateOnDemand` + `sessionNeedsAuthenticate`
 6. **权限请求工具名**：`readPermissionToolName` 读 `_meta.qoder.toolName`
 7. **权限 id=0**：客户端本来就按 `typeof id === 'number'` 判断，无需改动，但测试必须钉住
-8. **模型选择走 `session/set_config_option`**（runner 对 `modelVia: 'config_option'` 方言按变更应用，失败归入回合错误分类）；`session/prompt` 的自创 `modelId` 参数仅保留给旧方言（claude/grok/codex 未迁移，行为不变）
+8. **模型选择走 `session/set_config_option`**（runner 对 `modelVia: 'config_option'` 方言按变更应用，失败归入回合错误分类）；`session/prompt` 的自创 `modelId` 参数仅保留给旧方言（claude/codex 未迁移，行为不变）
 9. **会话恢复**：runner 的 `resumeOf` 端口 + resume-先行-回退；factory `deps.resumeOf` 穿透；宿主 journal 待接（见上节）
 
 ## 证据

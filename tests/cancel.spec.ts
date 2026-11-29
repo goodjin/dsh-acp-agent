@@ -135,7 +135,7 @@ describe('stop wiring — dispatch to runner', () => {
 
     /** Same prototype arrangement as the real loop agent: `step` and `cancel` on the class. */
     class StoppableAgent {
-      session = { header: { agentPreset: 'acp-grok' } }
+      session = { header: { agentPreset: 'acp-codex' } }
       phase = { abort }
       cancel(): void {
         abort.abort('user')
@@ -180,7 +180,7 @@ describe('stop wiring — dispatch to runner', () => {
         }
       },
     }
-    const table = buildPresetTable({ presets: { 'acp-grok': { agent: 'fake' } } }, factory, sessionsRegistry(), { cwdOfSession: () => '/workspace' })
+    const table = buildPresetTable({ presets: { 'acp-codex': { agent: 'fake' } } }, factory, sessionsRegistry(), { cwdOfSession: () => '/workspace' })
     installAcpDispatch(agent, table, { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) })
     return { agent, client }
   }

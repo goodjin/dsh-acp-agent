@@ -2,11 +2,12 @@
 
 > 核对时间：2026-11-05
 > 状态：已实现（通路、委派服务、真机探针均完成；装法见 §装法）
+> 变更（2026-11-29）：grok 已从本插件独立出去（自成一个插件，直连 HTTP），本仓不再有 grok 方言。下文 2026-11-05 的实测记录含 grok，保留作历史。
 > 涉及仓库：`@goodjin2/dsh-acp-agent`（通路）、`@goodjin2/dsh-superpowers`（委派实现）
 
 ## 一句话
 
-外部 agent（codex / claude / cursor / qoder / grok）想派子代理时，不再由它自己派，
+外部 agent（codex / claude / cursor / qoder）想派子代理时，不再由它自己派，
 而是调我们挂上去的委派工具；委派由 DSH 侧执行，孩子在 DSH 里跑、用 DSH 的工具，
 模型与技能按 superpowers 的钉表解析。
 
@@ -51,12 +52,12 @@ ACP 协议里，客户端往 agent 提供模型的唯一入口是 `session/new` 
 本插件现在写死空数组：`src/runner.ts:2216`（`session/new`）与
 `src/runner.ts:2243`（`session/load` / `session/resume`）。
 
-五家的 MCP 能力（实测，见 `docs/agent-acp/README.md` 的能力表）：
+四家的 MCP 能力（实测，见 `docs/agent-acp/README.md` 的能力表）：
 
-| | grok | codex | claude | Cursor | Qoder |
-|---|---|---|---|---|---|
-| `mcpCapabilities.http` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `mcpCapabilities.sse` | ✅ | ❌ | ✅ | ✅ | ✅ |
+| | codex | claude | Cursor | Qoder |
+|---|---|---|---|---|
+| `mcpCapabilities.http` | ✅ | ✅ | ✅ | ✅ |
+| `mcpCapabilities.sse` | ❌ | ✅ | ✅ | ✅ |
 
 规范另有一条：v1 要求**所有 agent 必须支持 stdio 传输**。覆盖面因此以 stdio 最广。
 
@@ -98,7 +99,7 @@ superpowers 的钉表里多数技能指向 `acp:` 前缀路由。按「一张表
 **曾经尝试过、并且已经推翻的修法**：在 ACP 预置里补上 DSH 的常用工具行（bash、fs、
 fs-search、todo）。看起来无害——父会话的回合由外部 agent 驱动，DSH 的工具本来就用不上——
 但实测（2026-11-05）代价是致命的：预置的 `plugins` 一旦多挂插件，宿主就不再把这家的模型
-列进模型目录，codex/claude/grok/cursor/qoder/豆包**整组从模型选择器里消失**
+列进模型目录，codex/claude/cursor/qoder/豆包**整组从模型选择器里消失**
 （`/api/session/modelCatalog` 的 `routableProviders` 从 9 个掉到 4 个），宿主侧不报错、
 也没有 failure 条目。所以这四行已经全部撤回，`tests/acp-preset-tools.spec.ts` 反过来
 钉住「预置里只许有绑定行」。
@@ -203,7 +204,7 @@ result: {
 ## 分阶段
 
 **阶段 0：探针，不是功能。**
-挂一个只会报一个假工具的最小 stdio MCP 服务器，五家各跑一轮真机，看：
+挂一个只会报一个假工具的最小 stdio MCP 服务器，四家各跑一轮真机，看：
 
 1. 哪家会连（`initialize` 有没有回）；
 2. 哪家会列出工具（`tools/list` 有没有回）；
@@ -216,7 +217,7 @@ result: {
 
 **阶段 1：通路与委派实现。**
 桥接进程、宿主路由、委派服务、接管排除守卫。
-五家统一的一轮基建，先不追求 agent 会不会用。
+四家统一的一轮基建，先不追求 agent 会不会用。
 
 **阶段 2：软接管。**
 在发出去的 prompt 里加一句「需要子代理就调我们的委派工具，别用你自带的 Task/Agent 工具」。

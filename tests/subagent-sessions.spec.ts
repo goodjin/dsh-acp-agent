@@ -79,7 +79,7 @@ describe('SubagentSessions', () => {
     expect(user.intent).toEqual({ surfaceOp: 'append' })
   })
 
-  it('无 id 的出生帧推迟建会话，首个增量用出生帧的标签（grok）', () => {
+  it('无 id 的出生帧推迟建会话，首个增量用出生帧的标签', () => {
     const { host, written, opened } = fakeHost()
     const sessions = new SubagentSessions(host, codexDialect)
     sessions.spawn('parent', undefined, 'Compute 6 times 7', '')

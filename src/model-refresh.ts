@@ -8,7 +8,7 @@
  * ledger is per row, so the route can only reach it through this registry.
  *
  * Per provider, honestly:
- * - **The ACP agents** (grok, qoder, claude, codex, cursor) publish their
+ * - **The ACP agents** (qoder, claude, codex, cursor) publish their
  *   model list only on a live `session/new` — none of them keeps a readable
  *   catalogue file. The refresh is a short read-only probe: start the agent
  *   the way a session starts it, initialize, open one session, read the
@@ -33,9 +33,8 @@
  */
 
 import type { ReportedModel } from './catalog-registration.ts'
-import { ACP_PROBE_TIMEOUT_MS, AcpProbeError, probeAcpModels } from './model-probe.ts'
+import { AcpProbeError, probeAcpModels } from './model-probe.ts'
 import type { AcpProbeReason } from './model-probe.ts'
-import type { AcpTransport } from './transport.ts'
 import { fetchGlmModels } from './zcode/index.ts'
 import type { GlmModelListItem } from './zcode/index.ts'
 
@@ -44,7 +43,7 @@ export type ModelRefreshOutcome =
   | {
     readonly ok: true
     readonly kind: 'upstream'
-    /** Which agent kind ran (`grok`, `zcode`, …). */
+    /** Which agent kind ran (`zcode`, `qoder`, …). */
     readonly agent: string
     /** Models the preset's ledger now serves. */
     readonly total: number
@@ -173,52 +172,10 @@ export function mergeZcodeModels(
   return { models, added, familyWindow: familyWindowCount, unverifiedWindow }
 }
 
-/** The grok probe's seams: command, neutral working directory, deadline. */
-export type GrokProbeOptions = {
-  /** The grok binary, as the preset declares it. */
-  readonly command: string
-  /** Spawn and `session/new` working directory; defaults to the home dir —
-   *  a probe has no workspace of its own, and the directory must be one the
-   *  process may write its session journal into. */
-  readonly cwd?: string
-  /** Whole-probe deadline; the serve process is killed when it fires. */
-  readonly timeoutMs?: number
-  /** Test seam: build the transport instead of spawning a real serve. */
-  readonly createTransport?: (options: { command: string; cwd: string }) => Promise<AcpTransport>
-}
-
-/** The probe's default deadline: one open must not hold the button forever. */
-export const GROK_PROBE_TIMEOUT_MS = ACP_PROBE_TIMEOUT_MS
-
-/**
- * One short grok probe: start a serve process, open one session, read the
- * model list off the reply, and make sure the process dies on every path.
- *
- * An empty list is an error rather than an empty answer — the caller must be
- * able to tell "the agent served nothing" from "the probe saw nothing", and
- * the ledger would refuse an empty report over a non-empty one anyway.
- *
- * The probe itself is the general one (`model-probe.ts`); grok is the agent
- * that is reached over a WebSocket server it owns.
- * @param options - the command and seams.
- */
-export async function probeGrokModels(options: GrokProbeOptions): Promise<readonly ReportedModel[]> {
-  const create = options.createTransport
-  return await probeAcpModels({
-    agent: 'grok',
-    command: options.command,
-    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
-    ...(create === undefined ? {} : {
-      createTransport: async ({ command, cwd }: { command: string; cwd: string }) => await create({ command, cwd }),
-    }),
-  })
-}
-
 /** What one preset's refresh needs — everything comes from the mounting row. */
 export type RefreshRequest = {
   readonly presetId: string
-  /** The preset's agent kind (`grok`, `zcode`, …); anything else re-reads. */
+  /** The preset's agent kind (`zcode`, `qoder`, …); anything else re-reads. */
   readonly agent?: string
   /** The preset's declared models, for merging and comparison. */
   readonly declared: readonly ReportedModel[]
@@ -232,7 +189,6 @@ export type RefreshRequest = {
   readonly args?: readonly string[]
   /** Test seams: swap the probe and the fetch so nothing real runs. */
   readonly deps?: {
-    readonly probeGrok?: typeof probeGrokModels
     readonly probeAcp?: typeof probeAcpModels
     readonly fetchZcode?: typeof fetchGlmModels
   }
@@ -241,9 +197,8 @@ export type RefreshRequest = {
 /**
  * The agents whose model list can be read by asking the agent itself.
  *
- * grok is not in here: it has its own probe entry (a WebSocket server the
- * probe owns). (The old doubao browser agent was removed; nothing here reads
- * a one-item list by opening a browser window.)
+ * (The old doubao browser agent was removed; nothing here reads a one-item
+ * list by opening a browser window.)
  */
 const PROBED_AGENTS: ReadonlySet<string> = new Set(['qoder', 'claude', 'codex', 'cursor'])
 
@@ -258,11 +213,6 @@ const PROBED_AGENTS: ReadonlySet<string> = new Set(['qoder', 'claude', 'codex', 
  */
 export async function refreshPresetModels(request: RefreshRequest): Promise<ModelRefreshOutcome> {
   const agent = request.agent ?? ''
-  if (agent === 'grok') {
-    const probe = request.deps?.probeGrok ?? probeGrokModels
-    const models = await probe({ command: request.command ?? 'grok' })
-    return recordUpstream(request, agent, models)
-  }
   if (agent === 'zcode') {
     const fetchModels = request.deps?.fetchZcode ?? fetchGlmModels
     const upstream = await fetchModels({})
