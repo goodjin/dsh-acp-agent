@@ -12,17 +12,13 @@
  */
 
 import { claudeDialect } from './dialects/claude.ts'
-import { codexDialect } from './dialects/codex.ts'
 import { cursorDialect } from './dialects/cursor.ts'
-import { grokDialect } from './dialects/grok.ts'
 import { qoderDialect } from './dialects/qoder.ts'
 import type { AcpDialect } from './dialects/types.ts'
 
 /** The dialect per agent id. An agent not named here is not ours. */
 export const DIALECTS: Readonly<Record<string, AcpDialect>> = {
-  grok: grokDialect,
   claude: claudeDialect,
-  codex: codexDialect,
   cursor: cursorDialect,
   qoder: qoderDialect,
 }

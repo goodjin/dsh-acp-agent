@@ -25,7 +25,6 @@
 import Schema from '@deepseek-ai/schemastery'
 import { hostname } from 'node:os'
 import { applyAcpPlugin } from './plugin.ts'
-import { isModelBackedAgent } from './model-plugins.ts'
 import { installAcpDispatch, presetOfState } from './dispatch.ts'
 import type { AgentLike, AcpPresetBinding, ContentEvent, StepPosition, TurnModelDecision, TurnStreamHandle } from './dispatch.ts'
 import type { ChildSessionLike, SubagentSessionHost } from './subagent-sessions.ts'
@@ -117,7 +116,7 @@ export const Config: Schema<Config> = Schema.object({
    * 该 agent 自己发布的强度档位（会话级 `thought_level` 选项里的值）。
    *
    * 用于那些「模型 id 不带 `[effort]` 后缀、强度走配置项」的 agent（claude 的
-   * `effort`、grok 的 `reasoning_effort`）以及我们自己的模型插件（zcode/minimax）。
+   * `effort`）。
    * 目录据此给每个模型挂 `reasoning.efforts`，选择器才会画强度控件；标签只写档位
    * 本身（`Low`/`High`/`xHigh`…）。只列 agent 真的接受的值——切换时 runner 会用
    * agent 自己报的选项校验。
@@ -311,12 +310,7 @@ export function apply(ctx: unknown, config: Config): void {
   const questions = (foundQuestions === null || typeof foundQuestions !== 'object'
     ? undefined
     : foundQuestions as { ask(request: unknown): Promise<unknown> })
-  // A model row is answered inside the native loop and spawns nothing; calling
-  // it "process" would send whoever reads this log looking for a child process
-  // that was never going to exist.
-  const transport = isModelBackedAgent(config.agent)
-    ? 'model'
-    : config.url === undefined ? 'process' : 'websocket'
+  const transport = config.url === undefined ? 'process' : 'websocket'
   // The effective watchdog limits, said at mount: a limit that never reached
   // the gateway is indistinguishable from a configured one until a turn is
   // wrongly declared stalled, and by then the config file has been trusted.

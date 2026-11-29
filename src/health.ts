@@ -54,22 +54,14 @@ export interface RowExpectation {
 export const EXPECTED_ROWS: readonly RowExpectation[] = [
   { id: 'acp-agent-client', what: '浏览器半边登记行（缺它整块界面不进浏览器清单）' },
   { id: 'acp-agent-roster-filter', what: '名册过滤器（设置里的屏蔽提供方与模型）' },
-  { id: 'acp-agent-zcode-quota', what: 'GLM 套餐额度接口' },
-  { id: 'acp-agent-minimaxi-quota', what: 'MiniMax 套餐额度接口' },
-  { id: 'acp-agent-codex-quota', what: 'Codex 额度接口' },
   { id: 'acp-agent-claude-quota', what: 'Claude 额度接口' },
-  { id: 'acp-agent-grok-quota', what: 'Grok 额度接口' },
   { id: 'acp-agent-delegation-route', what: '外部 agent 委派回调路由（superpowers 委派服务的宿主入口）' },
   { id: 'acp-agent-model-refresh', what: '模型清单刷新路由（设置段「刷新模型列表」按钮的宿主入口）' },
   { id: 'acp-agent-selection', what: '模型选择白名单读写路由（设置段勾选的宿主入口）' },
   { id: 'acp-agent-model-block', what: '屏蔽提供方与模型（在宿主 llm 上包四个方法，prepareCall 是真门禁）' },
   { id: 'acp-agent-model-block-route', what: '屏蔽名单读写路由（设置段「屏蔽提供方与模型」的宿主入口）' },
-  { id: 'acp-codex', what: 'Codex 预置' },
   { id: 'acp-claude', what: 'Claude 预置' },
-  { id: 'acp-grok', what: 'Grok 预置' },
   { id: 'acp-cursor', what: 'Cursor 预置' },
-  { id: 'acp-zcode', what: 'ZCode 预置' },
-  { id: 'acp-minimax', what: 'MiniMax 预置' },
 ]
 
 /** 一行的核对结果。 */

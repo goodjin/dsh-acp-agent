@@ -104,7 +104,7 @@ const DEFAULT_GRACE_MS = 3_000
 const DEFAULT_WARN_MS = 30_000
 
 /**
- * How long frames must have been silent before the codex-log probe is consulted.
+ * How long frames must have been silent before the agent's log probe is consulted.
  *
  * Below it the frames themselves are the progress signal and the log adds
  * nothing; above it, the log is the ONLY signal left (a mid-turn compaction

@@ -28,7 +28,7 @@ afterEach(async () => {
 
 describe('勾选结果', () => {
   it('默认在 DSH 目录下，按上游分开放，DSH_HOME 说了算', () => {
-    expect(selectionFilePath('codex', {})).toMatch(/\.dsh\/codex\/selection\.json$/)
+    expect(selectionFilePath('workbuddy', {})).toMatch(/\.dsh\/workbuddy\/selection\.json$/)
     expect(selectionFilePath('qoder', {})).toMatch(/\.dsh\/qoder\/selection\.json$/)
     expect(selectionFilePath('qoder', { DSH_HOME: '/tmp/x' })).toBe('/tmp/x/qoder/selection.json')
   })

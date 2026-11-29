@@ -36,7 +36,6 @@ export type ModelRefreshReply =
     readonly kind: 'upstream'
     readonly total: number
     readonly added: number
-    readonly familyWindow: number
     readonly unverifiedWindow: number
   }
   | { readonly ok: true; readonly kind: 'reread'; readonly hint?: 'codex' }
@@ -88,7 +87,6 @@ export async function requestModelRefresh(fetchImpl: typeof fetch, presetId: str
       kind: 'upstream',
       total: countOf(record['total']),
       added: countOf(record['added']),
-      familyWindow: countOf(record['familyWindow']),
       unverifiedWindow: countOf(record['unverifiedWindow']),
     }
   }
@@ -157,9 +155,6 @@ export function refreshMessage(reply: ModelRefreshReply, say: RuntimeT): string 
   }
   const line = say('acpVisibility.refresh.upstream', { total: reply.total, added: reply.added })
   const notes: string[] = []
-  if (reply.familyWindow > 0) {
-    notes.push(say('acpVisibility.refresh.familyWindow', { count: reply.familyWindow }))
-  }
   if (reply.unverifiedWindow > 0) {
     notes.push(say('acpVisibility.refresh.unverified', { count: reply.unverifiedWindow }))
   }

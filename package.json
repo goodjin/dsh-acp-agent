@@ -1,7 +1,7 @@
 {
   "name": "@goodjin2/dsh-acp-agent",
   "version": "0.3.2",
-  "description": "DSH plugin: ACP agent framework with GLM and MiniMax model clients",
+  "description": "DSH plugin: ACP agent framework with external agent presets",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/goodjin/dsh-acp-agent.git"
@@ -35,25 +35,9 @@
       "types": "./src/roster-filter.ts",
       "default": "./lib/src/roster-filter.js"
     },
-    "./zcode-quota": {
-      "types": "./src/zcode-quota.ts",
-      "default": "./lib/src/zcode-quota.js"
-    },
-    "./minimaxi-quota": {
-      "types": "./src/minimaxi-quota.ts",
-      "default": "./lib/src/minimaxi-quota.js"
-    },
-    "./codex-quota": {
-      "types": "./src/usage-codex.ts",
-      "default": "./lib/src/usage-codex.js"
-    },
     "./claude-quota": {
       "types": "./src/usage-claude.ts",
       "default": "./lib/src/usage-claude.js"
-    },
-    "./grok-quota": {
-      "types": "./src/grok-quota.ts",
-      "default": "./lib/src/grok-quota.js"
     },
     "./health": {
       "types": "./src/health.ts",
@@ -114,8 +98,6 @@
     "plugin",
     "acp",
     "agent",
-    "glm",
-    "minimax",
     "coding-plan"
   ],
   "author": "goodjin",

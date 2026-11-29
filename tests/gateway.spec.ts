@@ -340,11 +340,11 @@ describe('GatewayConversations — one external conversation per session', () =>
       return fake.session
     })
     const chunks: GatewayChunk[] = []
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', {
       messages: [user('第一问'), assistant('第一答'), user('第二问')],
       position,
     }, { chunk: c => { chunks.push(c) } })
-    expect(opens).toEqual(['acp-codex'])
+    expect(opens).toEqual(['acp-qoder'])
     expect(fake.seen.length).toBe(1)
     expect(fake.seen[0]?.prompt).toContain('第二问')
     expect(chunks.map(c => c.type)).toEqual(['block-start', 'text-delta', 'block-end', 'finish'])
@@ -377,7 +377,7 @@ describe('GatewayConversations — one external conversation per session', () =>
       // 没有投影器的卡注定在 step/end 处悬空（见「没有回合末投影器就不写实时卡」）。
       () => (_result: unknown, _at: { turn: number; step: number }) => [],
     )
-    await gate.answer('s1', 'acp-codex', { messages: [user('跑个命令')], position }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('跑个命令')], position }, { chunk: () => {} })
 
     expect(written.map(entry => entry.type)).toEqual(['tool/call', 'tool/result'])
     // 结果必须指回它回答的那次调用，否则它在会话里是个无主的孤儿。
@@ -407,7 +407,7 @@ describe('GatewayConversations — one external conversation per session', () =>
       undefined,
       () => (_result: unknown, _at: { turn: number; step: number }) => [],
     )
-    await gate.answer('s1', 'acp-codex', { messages: [user('跑个命令')], position }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('跑个命令')], position }, { chunk: () => {} })
 
     expect((append.written[0]?.payload as { turn: number; step: number }).turn).toBe(11)
     expect((append.written[0]?.payload as { turn: number; step: number }).step).toBe(1)
@@ -430,7 +430,7 @@ describe('GatewayConversations — one external conversation per session', () =>
       message => { reports.push(message) },
       sessionId => (sessionId === 's1' ? append : undefined),
     )
-    await gate.answer('s1', 'acp-codex', { messages: [user('跑个命令')] }, { chunk: c => { chunks.push(c) } })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('跑个命令')] }, { chunk: c => { chunks.push(c) } })
 
     expect(append.written).toEqual([])
     expect(reports.some(message => message.includes('no open turn/step'))).toBe(true)
@@ -448,7 +448,7 @@ describe('GatewayConversations — one external conversation per session', () =>
     })
     const chunks: GatewayChunk[] = []
     const gate = new GatewayConversations(async () => fake.session)
-    await gate.answer('s1', 'acp-codex', { messages: [user('跑个命令')], position }, { chunk: c => { chunks.push(c) } })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('跑个命令')], position }, { chunk: c => { chunks.push(c) } })
     expect(chunks.map(c => c.type)).toEqual(['finish'])
   })
 
@@ -457,8 +457,8 @@ describe('GatewayConversations — one external conversation per session', () =>
     let opened = 0
     const gate = new GatewayConversations(async () => { opened += 1; return fake.session })
     const sink = { chunk: () => {} }
-    await gate.answer('s1', 'acp-codex', { messages: [user('第一问')], position }, sink)
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', { messages: [user('第一问')], position }, sink)
+    await gate.answer('s1', 'acp-qoder', {
       messages: [user('第一问'), assistant('第一答'), user('第二问')],
       position,
     }, sink)
@@ -475,9 +475,9 @@ describe('GatewayConversations — one external conversation per session', () =>
     const gate = new GatewayConversations(async () => fake.session)
     const sink = { chunk: () => {} }
     const first = user('看看这个仓库')
-    await gate.answer('s1', 'acp-codex', { messages: [first], position }, sink)
+    await gate.answer('s1', 'acp-qoder', { messages: [first], position }, sink)
     const second = user('继续修')
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', {
       messages: [
         first,
         injected('宿主指令'.repeat(200), 'agent-instructions'),
@@ -502,8 +502,8 @@ describe('GatewayConversations — one external conversation per session', () =>
     const gate = new GatewayConversations(async () => fake.session)
     const sink = { chunk: () => {} }
     const first = user('先看一眼')
-    await gate.answer('s1', 'acp-codex', { messages: [first], position }, sink)
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', { messages: [first], position }, sink)
+    await gate.answer('s1', 'acp-qoder', {
       messages: [first, assistant('好'), picture],
       position,
     }, sink)
@@ -518,9 +518,9 @@ describe('GatewayConversations — one external conversation per session', () =>
     const gate = new GatewayConversations(async () => fake.session, message => { reports.push(message) })
     const sink = { chunk: () => {} }
     const first = user('第一问')
-    await gate.answer('s1', 'acp-codex', { messages: [first], position }, sink)
+    await gate.answer('s1', 'acp-qoder', { messages: [first], position }, sink)
     const secret = '只该出现在提示里的新问题'
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', {
       messages: [first, assistant('第一答'), tool('工具正文'.repeat(50)), user(secret)],
       position,
     }, sink)
@@ -539,7 +539,7 @@ describe('GatewayConversations — one external conversation per session', () =>
   it('passes the model and effort through for the agent to attach', async () => {
     const fake = fakeSession()
     const gate = new GatewayConversations(async () => fake.session)
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', {
       messages: [user('问')],
       position,
       modelId: 'gpt-6-astra',
@@ -560,7 +560,7 @@ describe('GatewayConversations — one external conversation per session', () =>
     const fake = fakeSession()
     const gate = new GatewayConversations(async () => fake.session)
     const chunks: GatewayChunk[] = []
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', {
       messages: [user('问')],
     } as unknown as Parameters<GatewayConversations['answer']>[2], { chunk: c => { chunks.push(c) } })
     expect(fake.seen[0]?.positionTurn).toBeUndefined()
@@ -582,12 +582,12 @@ describe('GatewayConversations — one external conversation per session', () =>
     fake.answerWith(async () => ({ kind: 'error', error: { message: 'model application refused' } }))
     const sink = { chunk: () => {} }
     const chunks: GatewayChunk[] = []
-    await gate.answer('s1', 'acp-codex', { messages: [user('第一问')], position }, { chunk: c => { chunks.push(c) } })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('第一问')], position }, { chunk: c => { chunks.push(c) } })
     expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'error' } })
 
     fake.setDeliver(true)
     fake.answerWith(async () => ({ kind: 'completed' }))
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', {
       messages: [user('第一问'), user('再试一次')],
       position,
     }, sink)
@@ -608,8 +608,8 @@ describe('GatewayConversations — one external conversation per session', () =>
     })
     const gate = new GatewayConversations(async () => fake.session)
     await Promise.all([
-      gate.answer('s1', 'acp-codex', { messages: [user('甲')], position }, { chunk: () => {} }),
-      gate.answer('s1', 'acp-codex', { messages: [user('甲'), user('乙')], position }, { chunk: () => {} }),
+      gate.answer('s1', 'acp-qoder', { messages: [user('甲')], position }, { chunk: () => {} }),
+      gate.answer('s1', 'acp-qoder', { messages: [user('甲'), user('乙')], position }, { chunk: () => {} }),
     ])
     expect(running).toEqual(['in', 'out', 'in', 'out'])
   })
@@ -617,7 +617,7 @@ describe('GatewayConversations — one external conversation per session', () =>
   it('refuses to ask when nothing new arrived', async () => {
     let opened = 0
     const gate = new GatewayConversations(async () => { opened += 1; return fakeSession().session })
-    await expect(gate.answer('s1', 'acp-codex', {
+    await expect(gate.answer('s1', 'acp-qoder', {
       messages: [user('第一问'), assistant('第一答')],
       position,
     }, { chunk: () => {} })).rejects.toThrow(/acp gateway/)
@@ -629,10 +629,10 @@ describe('GatewayConversations — one external conversation per session', () =>
     let closed = 0
     const gate = new GatewayConversations(async () => fake.session)
     fake.session.close = () => { closed += 1 }
-    await gate.answer('s1', 'acp-codex', { messages: [user('第一问')], position }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('第一问')], position }, { chunk: () => {} })
     gate.close('s1')
     expect(closed).toBe(1)
-    await gate.answer('s1', 'acp-codex', { messages: [user('新的一问')], position }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('新的一问')], position }, { chunk: () => {} })
     // The second open is a first request again: the cursor reset with the handle.
     expect(fake.seen.length).toBe(2)
     expect(fake.seen[1]?.prompt).toContain('新的一问')
@@ -684,10 +684,10 @@ describe('GatewayConversations — one external conversation per session', () =>
       return fake.session
     })
     fake.answerWith(async () => ({ kind: 'completed' }))
-    await gate.answer('s1', 'acp-codex', { messages: [user('第一问')], position }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('第一问')], position }, { chunk: () => {} })
     gate.closeAll()
     expect(closes).toBe(1)
-    await gate.answer('s1', 'acp-codex', { messages: [user('第一问'), user('第二问')], position }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('第一问'), user('第二问')], position }, { chunk: () => {} })
     expect(opened).toHaveLength(2)
   })
 
@@ -701,10 +701,10 @@ describe('GatewayConversations — one external conversation per session', () =>
       return fake.session
     })
     fake.answerWith(async () => ({ kind: 'error', error: { code: 'ACP_ERROR', message: 'model overloaded' } }))
-    await gate.answer('s1', 'acp-codex', { messages: [user('第一问')], position }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('第一问')], position }, { chunk: () => {} })
     expect(opened).toHaveLength(1)
     fake.answerWith(async () => ({ kind: 'completed' }))
-    await gate.answer('s1', 'acp-codex', { messages: [user('第一问'), user('再试')], position }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('第一问'), user('再试')], position }, { chunk: () => {} })
     expect(opened).toHaveLength(1)
     expect(fake.seen.at(-1)?.prompt).toContain('再试')
   })
@@ -716,14 +716,14 @@ describe('GatewayConversations — one external conversation per session', () =>
     const fake = fakeSession()
     const gate = new GatewayConversations(async () => fake.session)
     fake.answerWith(async () => ({ kind: 'completed' }))
-    await gate.answer('s1', 'acp-codex', { messages: [user('第一问')], position }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('第一问')], position }, { chunk: () => {} })
     fake.answerWith(async () => ({ kind: 'error', error: { code: 'ACP_ERROR', message: 'model overloaded' } }))
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', {
       messages: [user('第一问'), user('可以，按这个方案实施')],
       position,
     }, { chunk: () => {} })
     fake.answerWith(async () => ({ kind: 'completed' }))
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', {
       messages: [user('第一问'), user('可以，按这个方案实施'), user('可以，按这个方案实施')],
       position,
     }, { chunk: () => {} })
@@ -751,8 +751,8 @@ describe('GatewayConversations — one external conversation per session', () =>
       primers.push(primer?.take('s1'))
       return fake.session
     })
-    await gate.answer('s1', 'acp-codex', { messages: [user('第一问')] }, { chunk: () => {} }).catch(() => {})
-    await gate.answer('s1', 'acp-codex', { messages: [user('第一问'), user('再试')], position }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('第一问')] }, { chunk: () => {} }).catch(() => {})
+    await gate.answer('s1', 'acp-qoder', { messages: [user('第一问'), user('再试')], position }, { chunk: () => {} })
     // 第二次开场带全量 primer：从未发出的第一问必须还在里面（最后一句
     // 「再试」照常作为 prompt 单独送出）。
     expect(primers.at(-1) ?? '').toContain('第一问')
@@ -770,7 +770,7 @@ describe('GatewayConversations — one external conversation per session', () =>
       if (text !== undefined) seen.taken = text
       return fake.session
     })
-    await gate.answer('s1', 'acp-codex', {
+    await gate.answer('s1', 'acp-qoder', {
       messages: [user('第一问'), assistant('第一答'), user('第二问')],
       position,
     }, { chunk: () => {} })
@@ -791,7 +791,7 @@ describe('GatewayConversations — one external conversation per session', () =>
       undefined,
       () => ({ stallMs: 40 }),
     )
-    await gate.answer('s1', 'acp-codex', { messages: [user('你好')] }, { chunk: c => { chunks.push(c) } })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('你好')] }, { chunk: c => { chunks.push(c) } })
 
     expect(chunks.at(-1)?.type).toBe('finish')
     expect(reports.some(message => message.includes('answer stalled'))).toBe(true)
@@ -800,7 +800,7 @@ describe('GatewayConversations — one external conversation per session', () =>
     // tail 链必须已结算——下一轮回答照常进行，不能被上一轮的僵尸挂死。
     fake.answerWith(async () => ({ kind: 'completed' }))
     const second: GatewayChunk[] = []
-    await gate.answer('s1', 'acp-codex', { messages: [user('你好'), user('再试')] }, { chunk: c => { second.push(c) } })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('你好'), user('再试')] }, { chunk: c => { second.push(c) } })
     expect(second.at(-1)?.type).toBe('finish')
   })
 
@@ -811,26 +811,26 @@ describe('GatewayConversations — one external conversation per session', () =>
     healthy.answerWith(async () => ({ kind: 'completed' }))
     const reports: string[] = []
     const gate = new GatewayConversations(
-      async presetId => (presetId === 'acp-codex' ? wedged.session : healthy.session),
+      async presetId => (presetId === 'acp-qoder' ? wedged.session : healthy.session),
       message => { reports.push(message) },
       undefined,
       undefined,
-      presetId => (presetId === 'acp-codex' ? { stallMs: 40 } : { stallMs: 0 }),
+      presetId => (presetId === 'acp-qoder' ? { stallMs: 40 } : { stallMs: 0 }),
     )
     const first: GatewayChunk[] = []
-    await gate.answer('s1', 'acp-codex', { messages: [user('你好')] }, { chunk: c => { first.push(c) } })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('你好')] }, { chunk: c => { first.push(c) } })
     expect(first.at(-1)?.type).toBe('finish')
     expect(reports.some(message => message.includes('answer stalled'))).toBe(true)
 
     // 0 关闭期限：正常回答照旧，不该出现超时报告。
     const second: GatewayChunk[] = []
-    await gate.answer('s2', 'acp-grok', { messages: [user('你好')] }, { chunk: c => { second.push(c) } })
+    await gate.answer('s2', 'acp-claude', { messages: [user('你好')] }, { chunk: c => { second.push(c) } })
     expect(second.map(c => c.type)).toEqual(['finish'])
     expect(reports.filter(message => message.includes('answer stalled'))).toHaveLength(1)
   })
 
   it('期限是「无活动」期限：持续输出思考的活轮次跑过期限也不死', { timeout: 3000 }, async () => {
-    // 2026-10-16 会话 03067bcc：grok 的第 8/11/12 轮全部精确死在 600 秒——
+    // 2026-10-16 会话 03067bcc：外部 agent 的第 8/11/12 轮全部精确死在 600 秒——
     // 期限曾是「自发问起算的总时长」，活着的长思考轮次被整轮杀掉，用户只好
     // 换 agent。期限的本意是看住挂死后端（一条帧都不再来的那种），所以改为
     // 每收到一段输出就重置：这里 40ms 期限、每 15ms 吐一段、总时长远超 40ms，
@@ -847,7 +847,7 @@ describe('GatewayConversations — one external conversation per session', () =>
     const reports: string[] = []
     const chunks: GatewayChunk[] = []
     const gate = new GatewayConversations(async () => slow.session, message => { reports.push(message) }, undefined, undefined, () => ({ stallMs: 40 }))
-    await gate.answer('s1', 'acp-grok', { messages: [user('慢慢想')], position }, { chunk: c => { chunks.push(c) } })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('慢慢想')], position }, { chunk: c => { chunks.push(c) } })
     expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
     expect(reports.some(message => message.includes('answer stalled'))).toBe(false)
   })
@@ -864,7 +864,7 @@ describe('GatewayConversations — one external conversation per session', () =>
     const reports: string[] = []
     const gate = new GatewayConversations(async () => busy.session, message => { reports.push(message) }, undefined, undefined, () => ({ stallMs: 40 }))
     const chunks: GatewayChunk[] = []
-    await gate.answer('s1', 'acp-grok', { messages: [user('跑工具')], position }, { chunk: c => { chunks.push(c) } })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('跑工具')], position }, { chunk: c => { chunks.push(c) } })
     expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
     expect(reports.some(message => message.includes('answer stalled'))).toBe(false)
   })
@@ -880,7 +880,7 @@ describe('GatewayConversations — 用户停止立即收场与宽限杀', () => 
       const gate = new GatewayConversations(async presetId => { opens.push(presetId); return fake.session })
       const controller = new AbortController()
       const chunks: GatewayChunk[] = []
-      const answering = gate.answer('s1', 'acp-codex', {
+      const answering = gate.answer('s1', 'acp-qoder', {
         messages: [user('卡住的问题')],
         position,
         signal: controller.signal,
@@ -897,7 +897,7 @@ describe('GatewayConversations — 用户停止立即收场与宽限杀', () => 
       await vi.advanceTimersByTimeAsync(3_000)
       expect(fake.closes.count).toBe(1)
       fake.answerWith(async () => ({ kind: 'completed' }))
-      await gate.answer('s1', 'acp-codex', { messages: [user('再来一问')], position }, { chunk: () => {} })
+      await gate.answer('s1', 'acp-qoder', { messages: [user('再来一问')], position }, { chunk: () => {} })
       expect(opens).toHaveLength(2)
     } finally {
       vi.useRealTimers()
@@ -913,7 +913,7 @@ describe('GatewayConversations — 用户停止立即收场与宽限杀', () => 
       const opens: string[] = []
       const gate = new GatewayConversations(async presetId => { opens.push(presetId); return fake.session })
       const controller = new AbortController()
-      const answering = gate.answer('s1', 'acp-codex', {
+      const answering = gate.answer('s1', 'acp-qoder', {
         messages: [user('慢慢来')],
         position,
         signal: controller.signal,
@@ -925,7 +925,7 @@ describe('GatewayConversations — 用户停止立即收场与宽限杀', () => 
       await vi.advanceTimersByTimeAsync(3_000)
       expect(fake.closes.count).toBe(0)
       fake.answerWith(async () => ({ kind: 'completed' }))
-      await gate.answer('s1', 'acp-codex', { messages: [user('慢慢来'), user('接着用')], position }, { chunk: () => {} })
+      await gate.answer('s1', 'acp-qoder', { messages: [user('慢慢来'), user('接着用')], position }, { chunk: () => {} })
       expect(opens).toHaveLength(1)
     } finally {
       vi.useRealTimers()
@@ -942,7 +942,7 @@ describe('GatewayConversations — 用户停止立即收场与宽限杀', () => 
       controller.abort()
       const chunks: GatewayChunk[] = []
       const outcome = await Promise.race([
-        gate.answer('s1', 'acp-codex', {
+        gate.answer('s1', 'acp-qoder', {
           messages: [user('立刻停')],
           position,
           signal: controller.signal,
@@ -982,7 +982,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
       const { fake, append, gate, opens } = wedgedSetup(3_000, 0)
       const chunks: GatewayChunk[] = []
       const outcome = await Promise.race([
-        gate.answer('s1', 'acp-codex', { messages: [user('卡住')], position }, { chunk: c => { chunks.push(c) } }).then(() => 'resolved'),
+        gate.answer('s1', 'acp-qoder', { messages: [user('卡住')], position }, { chunk: c => { chunks.push(c) } }).then(() => 'resolved'),
         vi.advanceTimersByTimeAsync(10_000).then(() => 'still-hanging'),
       ])
       expect(outcome).toBe('resolved')
@@ -995,7 +995,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
       expect(append.written.filter(w => w.type === 'system/message')).toHaveLength(0)
       // Review Focus 5：丢弃后同会话的下一请求必须重开新外部会话。
       fake.answerWith(async () => ({ kind: 'completed' }))
-      await gate.answer('s1', 'acp-codex', { messages: [user('卡住'), user('重试')], position }, { chunk: () => {} })
+      await gate.answer('s1', 'acp-qoder', { messages: [user('卡住'), user('重试')], position }, { chunk: () => {} })
       expect(opens).toHaveLength(2)
     } finally {
       vi.useRealTimers()
@@ -1011,7 +1011,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
       fake.diagnosticsState.lastFrameAt = start
       fake.diagnosticsState.stderrTail = ['retrying']
       const gate = new GatewayConversations(async () => fake.session, undefined, undefined, undefined, () => ({ stallMs: 3_000 }))
-      const answering = gate.answer('s1', 'acp-codex', { messages: [user('只打日志不给帧')], position }, { chunk: () => {} })
+      const answering = gate.answer('s1', 'acp-qoder', { messages: [user('只打日志不给帧')], position }, { chunk: () => {} })
       // 每个轮询拍点把 lastDiagnosticAt 拨到当下——像极了重试循环的周期警告。
       const diagnosticTicker = setInterval(() => { fake.diagnosticsState.lastDiagnosticAt = Date.now() }, 200)
       const outcome = await Promise.race([
@@ -1034,7 +1034,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
       fake.diagnosticsState.lastFrameAt = start
       const gate = new GatewayConversations(async () => fake.session, undefined, undefined, undefined, () => ({ stallMs: 3_000 }))
       const chunks: GatewayChunk[] = []
-      const answering = gate.answer('s1', 'acp-codex', { messages: [user('慢但活着')], position }, { chunk: c => { chunks.push(c) } })
+      const answering = gate.answer('s1', 'acp-qoder', { messages: [user('慢但活着')], position }, { chunk: c => { chunks.push(c) } })
       // 1.5s 时来了一帧（诊断打点前移），本该 3s 死的轮次要活到 4.5s 之后。
       setTimeout(() => { fake.diagnosticsState.lastFrameAt = Date.now() }, 1_500)
       const outcome = await Promise.race([
@@ -1063,7 +1063,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
       const fake = fakeSession()
       fake.answerWith(() => new Promise<GatewayStepEnd>(() => {}))
       fake.diagnosticsState.lastFrameAt = Date.now()
-      fake.diagnosticsState.progress = () => ({ at: Date.now(), key: 'compaction', label: 'codex 正在压缩上下文' })
+      fake.diagnosticsState.progress = () => ({ at: Date.now(), key: 'compaction', label: '正在压缩上下文' })
       const append = recordingAppend()
       const gate = new GatewayConversations(
         async () => fake.session,
@@ -1073,7 +1073,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
         () => ({ stallMs: 8_000, warnMs: 0 }),
       )
       const chunks: GatewayChunk[] = []
-      const answering = gate.answer('s1', 'acp-codex', { messages: [user('压缩中')], position }, { chunk: c => { chunks.push(c) } })
+      const answering = gate.answer('s1', 'acp-qoder', { messages: [user('压缩中')], position }, { chunk: c => { chunks.push(c) } })
       const outcome = await Promise.race([
         answering.then(() => 'resolved'),
         vi.advanceTimersByTimeAsync(10_000).then(() => 'survived-10s'),
@@ -1084,7 +1084,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
       expectV4SystemNote(notes[0], position)
       const text = JSON.stringify(notes[0]?.payload)
       expect(text).toContain('仍在推进')
-      expect(text).toContain('codex 正在压缩上下文')
+      expect(text).toContain('正在压缩上下文')
       // 日志不再跳之后，静默期限照常收场；消息里带着最后一条日志进展。
       // 上一次读数把期限重挂到了 t=10s+8s，所以要从第 10 秒再走到 18 秒后。
       fake.diagnosticsState.progress = undefined
@@ -1096,7 +1096,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
       const finish = chunks.at(-1) as { reason: { kind: string; failure?: { code?: string; message?: string } } }
       expect(finish.reason.kind).toBe('error')
       expect(finish.reason.failure?.code).toBe('ACP_STALLED')
-      expect(finish.reason.failure?.message).toContain('日志：codex 正在压缩上下文')
+      expect(finish.reason.failure?.message).toContain('日志：正在压缩上下文')
     } finally {
       vi.useRealTimers()
     }
@@ -1107,14 +1107,14 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
     try {
       const { fake, gate, reports } = wedgedSetup(3_000, 0)
       fake.diagnosticsState.lastStatus = {
-        key: 'codex:active:waitingOnApproval',
-        label: 'codex 正在处理（等待审批）',
+        key: 'qoder:active:waitingOnApproval',
+        label: 'qoder 正在处理（等待审批）',
         working: true,
         notable: true,
         at: Date.now(),
       }
       const chunks: GatewayChunk[] = []
-      const answering = gate.answer('s1', 'acp-codex', { messages: [user('卡住')], position }, { chunk: c => { chunks.push(c) } })
+      const answering = gate.answer('s1', 'acp-qoder', { messages: [user('卡住')], position }, { chunk: c => { chunks.push(c) } })
       const outcome = await Promise.race([
         answering.then(() => 'resolved'),
         vi.advanceTimersByTimeAsync(10_000).then(() => 'still-hanging'),
@@ -1122,9 +1122,9 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
       expect(outcome).toBe('resolved')
       const finish = chunks.at(-1) as { reason: { failure?: { code?: string; message?: string } } }
       expect(finish.reason.failure?.code).toBe('ACP_STALLED')
-      expect(finish.reason.failure?.message).toContain('codex 正在处理（等待审批）')
+      expect(finish.reason.failure?.message).toContain('qoder 正在处理（等待审批）')
       expect(finish.reason.failure?.message).toContain('前上报')
-      expect(reports.some(line => line.includes('last state: codex 正在处理（等待审批）'))).toBe(true)
+      expect(reports.some(line => line.includes('last state: qoder 正在处理（等待审批）'))).toBe(true)
     } finally {
       vi.useRealTimers()
     }
@@ -1135,20 +1135,20 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
     try {
       const { fake, append, gate } = wedgedSetup(5_000, 1_000)
       fake.diagnosticsState.lastStatus = {
-        key: 'codex:active',
-        label: 'codex 正在处理',
+        key: 'qoder:active',
+        label: 'qoder 正在处理',
         working: true,
         notable: false,
         at: Date.now(),
       }
-      const answering = gate.answer('s1', 'acp-codex', { messages: [user('等等')], position }, { chunk: () => {} })
+      const answering = gate.answer('s1', 'acp-qoder', { messages: [user('等等')], position }, { chunk: () => {} })
       await Promise.race([answering.then(() => 'done'), vi.advanceTimersByTimeAsync(1_500).then(() => 't1500')])
       const notes = append.written.filter(w => w.type === 'system/message')
       expect(notes).toHaveLength(1)
       const text = JSON.stringify(notes[0]?.payload)
       expect(text).toContain('已静默')
       expect(text).toContain('最后状态')
-      expect(text).toContain('codex 正在处理')
+      expect(text).toContain('qoder 正在处理')
       await vi.advanceTimersByTimeAsync(10_000)
       await answering
     } finally {
@@ -1160,7 +1160,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
     vi.useFakeTimers()
     try {
       const { append, gate } = wedgedSetup(5_000, 1_000)
-      const answering = gate.answer('s1', 'acp-codex', { messages: [user('等等')], position }, { chunk: () => {} })
+      const answering = gate.answer('s1', 'acp-qoder', { messages: [user('等等')], position }, { chunk: () => {} })
       await Promise.race([answering.then(() => 'done'), vi.advanceTimersByTimeAsync(900).then(() => 't900')])
       expect(append.written.filter(w => w.type === 'system/message')).toHaveLength(0)
       await Promise.race([answering.then(() => 'done'), vi.advanceTimersByTimeAsync(200).then(() => 't1100')])
@@ -1187,7 +1187,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
     try {
       const inverted = wedgedSetup(1_000, 5_000)
       const invertedOutcome = await Promise.race([
-        inverted.gate.answer('s1', 'acp-codex', { messages: [user('倒挂')], position }, { chunk: () => {} }).then(() => 'resolved'),
+        inverted.gate.answer('s1', 'acp-qoder', { messages: [user('倒挂')], position }, { chunk: () => {} }).then(() => 'resolved'),
         vi.advanceTimersByTimeAsync(10_000).then(() => 'still-hanging'),
       ])
       expect(invertedOutcome).toBe('resolved')
@@ -1195,7 +1195,7 @@ describe('GatewayConversations — 帧静默超时、提示与诊断包', () => 
 
       const disabled = wedgedSetup(0, 1_000)
       const outcome = await Promise.race([
-        disabled.gate.answer('s1', 'acp-codex', { messages: [user('不限')], position }, { chunk: () => {} }).then(() => 'resolved'),
+        disabled.gate.answer('s1', 'acp-qoder', { messages: [user('不限')], position }, { chunk: () => {} }).then(() => 'resolved'),
         vi.advanceTimersByTimeAsync(30_000).then(() => 'still-hanging'),
       ])
       expect(outcome).toBe('still-hanging')
@@ -1223,7 +1223,7 @@ describe('GatewayConversations — 总上限与统一丢弃', () => {
       )
       const chunks: GatewayChunk[] = []
       const outcome = await Promise.race([
-        gate.answer('s1', 'acp-codex', { messages: [user('跑长任务')], position }, { chunk: c => { chunks.push(c) } }).then(() => 'resolved'),
+        gate.answer('s1', 'acp-qoder', { messages: [user('跑长任务')], position }, { chunk: c => { chunks.push(c) } }).then(() => 'resolved'),
         vi.advanceTimersByTimeAsync(19_000).then(() => 'at-19s'),
       ])
       expect(outcome).toBe('at-19s')
@@ -1238,7 +1238,7 @@ describe('GatewayConversations — 总上限与统一丢弃', () => {
       expect(fake.closes.count).toBe(1)
       // Review Focus 5：总上限丢弃后，下一请求同样重开。
       fake.answerWith(async () => ({ kind: 'completed' }))
-      await gate.answer('s1', 'acp-codex', { messages: [user('跑长任务'), user('再跑')], position }, { chunk: () => {} })
+      await gate.answer('s1', 'acp-qoder', { messages: [user('跑长任务'), user('再跑')], position }, { chunk: () => {} })
       expect(opens).toHaveLength(2)
     } finally {
       vi.useRealTimers()
@@ -1269,7 +1269,7 @@ describe('GatewayConversations — 总上限与统一丢弃', () => {
         () => ({ stallMs: 60_000, totalMs: 20_000 }),
       )
       // 这一回合不会自己结束（那正是要验的），所以不 await 它。
-      void gate.answer('s1', 'acp-codex', { messages: [user('一直干活')], position }, { chunk: c => { chunks.push(c) } })
+      void gate.answer('s1', 'acp-qoder', { messages: [user('一直干活')], position }, { chunk: c => { chunks.push(c) } })
       await vi.advanceTimersByTimeAsync(120_000)
       expect(chunks.find(c => c.type === 'finish')).toBeUndefined()
       expect(fake.closes.count).toBe(0)
@@ -1293,7 +1293,7 @@ describe('GatewayConversations — 总上限与统一丢弃', () => {
         undefined, undefined, undefined,
         () => ({ stallMs: 40, totalMs: 60_000 }),
       )
-      const answering = gate.answer('s1', 'acp-codex', { messages: [user('等子代理')], position }, { chunk: c => { chunks.push(c) } })
+      const answering = gate.answer('s1', 'acp-qoder', { messages: [user('等子代理')], position }, { chunk: c => { chunks.push(c) } })
       await vi.advanceTimersByTimeAsync(200)
       const finish = chunks.find(c => c.type === 'finish') as { reason: { kind: string; failure?: { code?: string; message?: string } } }
       expect(finish).toBeDefined()
@@ -1317,7 +1317,7 @@ describe('GatewayConversations — 总上限与统一丢弃', () => {
       })
       const gate = new GatewayConversations(async () => fake.session, undefined, undefined, undefined, () => ({ stallMs: 5_000, totalMs: 0 }))
       const outcome = await Promise.race([
-        gate.answer('s1', 'acp-codex', { messages: [user('不限时长')], position }, { chunk: () => {} }).then(() => 'resolved'),
+        gate.answer('s1', 'acp-qoder', { messages: [user('不限时长')], position }, { chunk: () => {} }).then(() => 'resolved'),
         vi.advanceTimersByTimeAsync(3_600_000).then(() => 'still-hanging'),
       ])
       expect(outcome).toBe('still-hanging')
@@ -1335,7 +1335,7 @@ describe('GatewayConversations — 总上限与统一丢弃', () => {
         error: { code, message: `外部 agent 错误（${code}）` },
       }))
       const gate = new GatewayConversations(async () => failing.session)
-      await gate.answer('s1', 'acp-codex', { messages: [user(`死于 ${code}`)], position }, { chunk: () => {} })
+      await gate.answer('s1', 'acp-qoder', { messages: [user(`死于 ${code}`)], position }, { chunk: () => {} })
       expect(failing.closes.count, code).toBe(1)
     }
   })
@@ -1361,7 +1361,7 @@ describe('GatewayConversations — 停止宽限窗口内的新请求', () => {
         return fake.session
       })
       const controller = new AbortController()
-      const first = gate.answer('s1', 'acp-codex', {
+      const first = gate.answer('s1', 'acp-qoder', {
         messages: [user('第一问')],
         position,
         signal: controller.signal,
@@ -1370,7 +1370,7 @@ describe('GatewayConversations — 停止宽限窗口内的新请求', () => {
       controller.abort()
       await first // 立即收场（Task 3 行为）
       // 停止后 1 秒重问：不得复用还挂着漂浮 run 的旧会话。
-      const second = gate.answer('s1', 'acp-codex', {
+      const second = gate.answer('s1', 'acp-qoder', {
         messages: [user('第一问'), user('改问这个')],
         position,
       }, { chunk: () => {} })
@@ -1420,7 +1420,7 @@ describe('GatewayConversations — 停止宽限窗口内的新请求', () => {
         { type: 'tool/result', payload: { turn: at.turn, step: at.step, message: { id: 'r1', role: 'tool', toolCallId: 'c1', content: [{ type: 'text', text: 'ok' }], source: { kind: 'tool', callId: 'c1' } } } },
       ],
     )
-    await gate.answer('s1', 'acp-grok', { messages: [user('查一下')] }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('查一下')] }, { chunk: () => {} })
     const types = append.written.map(w => w.type)
     expect(types).toContain('tool/call')
     expect(types).toContain('tool/result')
@@ -1450,7 +1450,7 @@ describe('GatewayConversations — 停止宽限窗口内的新请求', () => {
         () => (_result: unknown, _at: { turn: number; step: number }) => [],
       )
       const controller = new AbortController()
-      const answering = gate.answer('s1', 'acp-codex', {
+      const answering = gate.answer('s1', 'acp-qoder', {
         messages: [user('停下来')],
         position,
         signal: controller.signal,
@@ -1493,7 +1493,7 @@ describe('GatewayConversations — 停止宽限窗口内的新请求', () => {
       sessionId => (sessionId === 's1' ? append : undefined),
       sessionId => (sessionId === 's1' ? { turn: 11, step: 1 } : undefined),
     )
-    await gate.answer('s1', 'acp-grok', { messages: [user('查一下')] }, { chunk: () => {} })
+    await gate.answer('s1', 'acp-qoder', { messages: [user('查一下')] }, { chunk: () => {} })
     const types = append.written.map(w => w.type)
     expect(types).not.toContain('tool/call')
     expect(types).not.toContain('assistant/message')

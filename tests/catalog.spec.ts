@@ -15,30 +15,30 @@
 import { describe, expect, it } from 'vitest'
 import { catalogAdapter, presetForModel, providerRoute } from '../src/catalog.ts'
 import { runtimeModels } from '../src/catalog-registration.ts'
-import { grokDialect } from '../src/index.ts'
+import { cursorDialect } from '../src/index.ts'
 import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
   presets: {
-    'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419', model: 'grok-4.7' },
+    'acp-cursor': { agent: 'cursor', url: 'ws://127.0.0.1:2419', model: 'cursor-4.7' },
     'acp-claude': { agent: 'claude', command: 'claude-agent-acp' },
   },
 }
 
 /** Answers with the models each agent reports for itself. */
-const modelsOf = (presetId: string) => presetId === 'acp-grok'
-  ? [{ id: 'grok-4.7', name: 'Grok 4.7' }, { id: 'grok-4.7-fast', name: 'Grok 4.7 Fast' }]
+const modelsOf = (presetId: string) => presetId === 'acp-cursor'
+  ? [{ id: 'cursor-4.7', name: 'Cursor 4.7' }, { id: 'cursor-4.7-fast', name: 'Cursor 4.7 Fast' }]
   : [{ id: 'claude-opus-4', name: 'Claude Opus 4', description: 'strongest' }]
 
 describe('providerRoute', () => {
   it('gives each agent a route of its own', () => {
-    expect(providerRoute('acp-grok')).not.toBe(providerRoute('acp-claude'))
+    expect(providerRoute('acp-cursor')).not.toBe(providerRoute('acp-claude'))
   })
 
   it('builds a route that reads back as the same preset', () => {
     // The route is the only thing tying a catalog entry back to an agent, so
     // it has to survive a round trip through the id.
-    expect(providerRoute('acp-grok')).toContain('acp-grok')
+    expect(providerRoute('acp-cursor')).toContain('acp-cursor')
   })
 
   it('is stable across calls', () => {
@@ -84,10 +84,10 @@ function fakeGateway() {
 }
 
 describe('catalogAdapter', () => {
-  const adapter = catalogAdapter(CONFIG, { modelsOf, dialectOf: () => grokDialect })
+  const adapter = catalogAdapter(CONFIG, { modelsOf, dialectOf: () => cursorDialect })
 
   it('names the provider after the agent, for humans', () => {
-    expect(adapter.providerInfo(providerRoute('acp-grok')).name).toBe('Grok')
+    expect(adapter.providerInfo(providerRoute('acp-cursor')).name).toBe('Cursor')
   })
 
   it('先把清单准备好再回答：模型插件的清单要能主动进账本', async () => {
@@ -114,8 +114,8 @@ describe('catalogAdapter', () => {
   })
 
   it('attributes each model to the route that owns it', async () => {
-    const models = await adapter.listModels(providerRoute('acp-grok'))
-    expect(models.every(m => m.provider === providerRoute('acp-grok'))).toBe(true)
+    const models = await adapter.listModels(providerRoute('acp-cursor'))
+    expect(models.every(m => m.provider === providerRoute('acp-cursor'))).toBe(true)
   })
 
   it('reports nothing for a route it does not own', async () => {
@@ -141,8 +141,8 @@ describe('catalogAdapter', () => {
     // (a session stamped with one before the list changed, for instance). The
     // runtime's own default answer is identity metadata; ours must keep that
     // contract instead of failing the lookup.
-    expect(await adapter.resolveModel(providerRoute('acp-grok'), 'unlisted-model')).toEqual({
-      provider: providerRoute('acp-grok'),
+    expect(await adapter.resolveModel(providerRoute('acp-cursor'), 'unlisted-model')).toEqual({
+      provider: providerRoute('acp-cursor'),
       id: 'unlisted-model',
       name: 'unlisted-model',
     })
@@ -152,8 +152,8 @@ describe('catalogAdapter', () => {
     // Nowhere to hang an in-place answer on: the refusal names the route so
     // the failure cannot read as a healthy empty answer.
     await expect(readStream(adapter.stream({
-      provider: providerRoute('acp-grok'), model: 'grok-4.7',
-    }))).rejects.toThrow(/acp:acp-grok\/grok-4\.7/s)
+      provider: providerRoute('acp-cursor'), model: 'cursor-4.7',
+    }))).rejects.toThrow(/acp:acp-cursor\/cursor-4\.7/s)
   })
 
   it('answers a foreign conversation request in place through the gateway', async () => {
@@ -162,12 +162,12 @@ describe('catalogAdapter', () => {
     const { gateway, seen } = fakeGateway()
     const hooked = catalogAdapter(CONFIG, {
       modelsOf,
-      dialectOf: () => grokDialect,
+      dialectOf: () => cursorDialect,
       gateway,
     })
     const messages = [{ role: 'user', content: [{ type: 'text', text: '问' }] }]
     const chunks = await readStream(hooked.stream({
-      provider: providerRoute('acp-grok'), model: 'grok-4.7', sessionId: 's1', messages,
+      provider: providerRoute('acp-cursor'), model: 'cursor-4.7', sessionId: 's1', messages,
     }))
     expect(chunks.map(c => c.type)).toEqual(['block-start', 'text-delta', 'block-end', 'finish'])
     // GenerateOptions carries no step numbers, and this adapter must not invent
@@ -178,8 +178,8 @@ describe('catalogAdapter', () => {
     // the loop's own announcement, and skips tool events when even that is absent.
     expect(seen).toEqual([{
       sessionId: 's1',
-      presetId: 'acp-grok',
-      modelId: 'grok-4.7',
+      presetId: 'acp-cursor',
+      modelId: 'cursor-4.7',
       messages,
     }])
   })
@@ -188,11 +188,11 @@ describe('catalogAdapter', () => {
     const { gateway, seen } = fakeGateway()
     const hooked = catalogAdapter(CONFIG, {
       modelsOf,
-      dialectOf: () => grokDialect,
+      dialectOf: () => cursorDialect,
       gateway,
     })
     await expect(readStream(hooked.stream({
-      provider: providerRoute('acp-grok'), model: 'grok-4.7',
+      provider: providerRoute('acp-cursor'), model: 'cursor-4.7',
     }))).rejects.toThrow(/never streams on its own/)
     expect(seen).toEqual([])
   })
@@ -206,14 +206,14 @@ describe('catalogAdapter', () => {
     const { gateway, seen } = fakeGateway()
     const hooked = catalogAdapter(CONFIG, {
       modelsOf,
-      dialectOf: () => grokDialect,
+      dialectOf: () => cursorDialect,
       gateway,
     })
     await expect(readStream(hooked.stream({
-      provider: providerRoute('acp-grok'), model: 'grok-4.7', sessionId: 's1', purpose: 'session-title',
+      provider: providerRoute('acp-cursor'), model: 'cursor-4.7', sessionId: 's1', purpose: 'session-title',
     }))).rejects.toThrow(/background session-title request/)
     await expect(readStream(hooked.stream({
-      provider: providerRoute('acp-grok'), model: 'grok-4.7', sessionId: 's1', purpose: 'compaction',
+      provider: providerRoute('acp-cursor'), model: 'cursor-4.7', sessionId: 's1', purpose: 'compaction',
     }))).rejects.toThrow(/background compaction request/)
     expect(seen).toEqual([])
   })
@@ -239,21 +239,21 @@ describe('catalogAdapter', () => {
     const { gateway, seen } = fakeGateway()
     const hooked = catalogAdapter(CONFIG, {
       modelsOf,
-      dialectOf: () => grokDialect,
+      dialectOf: () => cursorDialect,
       gateway,
     })
-    const prepared = await hooked.prepareCall(providerRoute('acp-grok'), 'grok-4.7')
+    const prepared = await hooked.prepareCall(providerRoute('acp-cursor'), 'cursor-4.7')
     const chunks = await readStream(prepared.stream({
-      provider: providerRoute('acp-grok'), model: 'grok-4.7', sessionId: 's1',
+      provider: providerRoute('acp-cursor'), model: 'cursor-4.7', sessionId: 's1',
     }))
     expect(chunks.map(c => c.type)).toEqual(['block-start', 'text-delta', 'block-end', 'finish'])
     expect(seen.map(entry => entry.sessionId)).toEqual(['s1'])
   })
 
   it('keeps the refusal when a prepared call has no session to answer in', async () => {
-    const prepared = await adapter.prepareCall(providerRoute('acp-grok'), 'grok-4.7')
+    const prepared = await adapter.prepareCall(providerRoute('acp-cursor'), 'cursor-4.7')
     await expect(readStream(prepared.stream({
-      provider: providerRoute('acp-grok'), model: 'grok-4.7',
+      provider: providerRoute('acp-cursor'), model: 'cursor-4.7',
     }))).rejects.toThrow(/never streams on its own/)
   })
 })
@@ -269,14 +269,14 @@ describe('catalogAdapter — model list from the live runtime', () => {
   it('serves the runtime report once one has arrived, replacing the configured list', async () => {
     const adapter = catalogAdapter(CONFIG, {
       modelsOf,
-      dialectOf: () => grokDialect,
-      runtimeModelsOf: presetId => presetId === 'acp-grok'
-        ? [{ id: 'grok-5', name: 'Grok 5' }, { id: 'grok-5-fast', name: 'Grok 5 Fast' }]
+      dialectOf: () => cursorDialect,
+      runtimeModelsOf: presetId => presetId === 'acp-cursor'
+        ? [{ id: 'cursor-5', name: 'Cursor 5' }, { id: 'cursor-5-fast', name: 'Cursor 5 Fast' }]
         : undefined,
     })
-    expect(await adapter.listModels(providerRoute('acp-grok'))).toEqual([
-      { provider: providerRoute('acp-grok'), id: 'grok-5', name: 'Grok 5' },
-      { provider: providerRoute('acp-grok'), id: 'grok-5-fast', name: 'Grok 5 Fast' },
+    expect(await adapter.listModels(providerRoute('acp-cursor'))).toEqual([
+      { provider: providerRoute('acp-cursor'), id: 'cursor-5', name: 'Cursor 5' },
+      { provider: providerRoute('acp-cursor'), id: 'cursor-5-fast', name: 'Cursor 5 Fast' },
     ])
   })
 
@@ -286,10 +286,10 @@ describe('catalogAdapter — model list from the live runtime', () => {
     // cannot run.
     const adapter = catalogAdapter(CONFIG, {
       modelsOf,
-      dialectOf: () => grokDialect,
-      runtimeModelsOf: presetId => presetId === 'acp-grok' ? [] : undefined,
+      dialectOf: () => cursorDialect,
+      runtimeModelsOf: presetId => presetId === 'acp-cursor' ? [] : undefined,
     })
-    expect(await adapter.listModels(providerRoute('acp-grok'))).toEqual([])
+    expect(await adapter.listModels(providerRoute('acp-cursor'))).toEqual([])
   })
 
   it('degrades to the configured list while no session has reported yet', async () => {
@@ -297,25 +297,25 @@ describe('catalogAdapter — model list from the live runtime', () => {
     // declaration keeps the picker usable instead of showing a dead group.
     const adapter = catalogAdapter(CONFIG, {
       modelsOf,
-      dialectOf: () => grokDialect,
+      dialectOf: () => cursorDialect,
       runtimeModelsOf: () => undefined,
     })
-    const models = await adapter.listModels(providerRoute('acp-grok'))
-    expect(models.map(model => model.id)).toEqual(['grok-4.7', 'grok-4.7-fast'])
+    const models = await adapter.listModels(providerRoute('acp-cursor'))
+    expect(models.map(model => model.id)).toEqual(['cursor-4.7', 'cursor-4.7-fast'])
   })
 
   it('resolves an advertised runtime model against the runtime metadata', async () => {
     const adapter = catalogAdapter(CONFIG, {
       modelsOf,
-      dialectOf: () => grokDialect,
-      runtimeModelsOf: presetId => presetId === 'acp-grok'
-        ? [{ id: 'grok-5', name: 'Grok 5', description: 'from the agent' }]
+      dialectOf: () => cursorDialect,
+      runtimeModelsOf: presetId => presetId === 'acp-cursor'
+        ? [{ id: 'cursor-5', name: 'Cursor 5', description: 'from the agent' }]
         : undefined,
     })
-    expect(await adapter.resolveModel(providerRoute('acp-grok'), 'grok-5')).toEqual({
-      provider: providerRoute('acp-grok'),
-      id: 'grok-5',
-      name: 'Grok 5',
+    expect(await adapter.resolveModel(providerRoute('acp-cursor'), 'cursor-5')).toEqual({
+      provider: providerRoute('acp-cursor'),
+      id: 'cursor-5',
+      name: 'Cursor 5',
       description: 'from the agent',
     })
   })
@@ -324,114 +324,79 @@ describe('catalogAdapter — model list from the live runtime', () => {
 describe('runtimeModels holder', () => {
   it('keeps each preset’s report apart and replaces it on a later report', () => {
     const models = runtimeModels()
-    expect(models.modelsOf('acp-grok')).toBeUndefined()
-    models.record('acp-grok', [{ id: 'grok-5', name: 'Grok 5' }])
-    models.record('acp-codex', [{ id: 'gpt-6', name: 'GPT-6' }])
-    expect(models.modelsOf('acp-grok')).toEqual([{ id: 'grok-5', name: 'Grok 5' }])
-    expect(models.modelsOf('acp-codex')).toEqual([{ id: 'gpt-6', name: 'GPT-6' }])
+    expect(models.modelsOf('acp-cursor')).toBeUndefined()
+    models.record('acp-cursor', [{ id: 'cursor-5', name: 'Cursor 5' }])
+    models.record('acp-qoder', [{ id: 'qoder-max', name: 'Qoder Max' }])
+    expect(models.modelsOf('acp-cursor')).toEqual([{ id: 'cursor-5', name: 'Cursor 5' }])
+    expect(models.modelsOf('acp-qoder')).toEqual([{ id: 'qoder-max', name: 'Qoder Max' }])
     // A later session/new replaces the list wholesale — a re-opened external
     // conversation reports what it serves now, not what it served before.
     // An EMPTY report, though, must not wipe a non-empty one: the host caches
     // the catalog per generation, so one empty answer sticks and the picker
     // would keep showing "select a model" (2026-11-17 field report). A later
     // non-empty report still replaces.
-    models.record('acp-grok', [])
-    expect(models.modelsOf('acp-grok')).toEqual([{ id: 'grok-5', name: 'Grok 5' }])
-    models.record('acp-grok', [{ id: 'grok-6', name: 'Grok 6' }])
-    expect(models.modelsOf('acp-grok')).toEqual([{ id: 'grok-6', name: 'Grok 6' }])
+    models.record('acp-cursor', [])
+    expect(models.modelsOf('acp-cursor')).toEqual([{ id: 'cursor-5', name: 'Cursor 5' }])
+    models.record('acp-cursor', [{ id: 'cursor-6', name: 'Cursor 6' }])
+    expect(models.modelsOf('acp-cursor')).toEqual([{ id: 'cursor-6', name: 'Cursor 6' }])
   })
 
   it('keeps only model-shaped entries the agent actually named', () => {
     // A frame field of the wrong shape is not a model; advertising it would
     // put a broken row in the picker.
     const models = runtimeModels()
-    models.record('acp-grok', [
-      { id: 'grok-5', name: 'Grok 5' },
+    models.record('acp-cursor', [
+      { id: 'cursor-5', name: 'Cursor 5' },
       { name: 'no id' },
       { id: 7, name: 'numeric id' },
     ] as unknown as readonly { id: string; name: string }[])
-    expect(models.modelsOf('acp-grok')).toEqual([{ id: 'grok-5', name: 'Grok 5' }])
+    expect(models.modelsOf('acp-cursor')).toEqual([{ id: 'cursor-5', name: 'Cursor 5' }])
   })
 })
 
 describe('presetForModel', () => {
-  const deps = { modelsOf, dialectOf: () => grokDialect }
+  const deps = { modelsOf, dialectOf: () => cursorDialect }
 
   it('maps a model back to the preset that serves it', () => {
-    expect(presetForModel(CONFIG, deps, providerRoute('acp-grok'), 'grok-4.7-fast')).toBe('acp-grok')
+    expect(presetForModel(CONFIG, deps, providerRoute('acp-cursor'), 'cursor-4.7-fast')).toBe('acp-cursor')
   })
 
   it('maps every model of an agent, not just the configured one', () => {
     // Only the first model resolving would make the rest of the list unselectable.
-    expect(presetForModel(CONFIG, deps, providerRoute('acp-grok'), 'grok-4.7')).toBe('acp-grok')
+    expect(presetForModel(CONFIG, deps, providerRoute('acp-cursor'), 'cursor-4.7')).toBe('acp-cursor')
   })
 
   it('returns nothing for a model the agent does not serve', () => {
-    expect(presetForModel(CONFIG, deps, providerRoute('acp-grok'), 'somebody-elses-model')).toBeUndefined()
+    expect(presetForModel(CONFIG, deps, providerRoute('acp-cursor'), 'somebody-elses-model')).toBeUndefined()
   })
 
   it('returns nothing for a native provider', () => {
     expect(presetForModel(CONFIG, deps, 'deepseek', 'deepseek-chat')).toBeUndefined()
   })
 
-  // Effort publishers (codex) declare base[effort] ids; the picker collapses
+  // Effort publishers declare base[effort] ids; the picker collapses
   // them to the base and rides effort separately, so the pick that arrives at
   // the switch chain names the bare base. Mapping that pick back to a preset
   // is what makes "pick a model, switch agent" fire at all for these agents.
-  const CODEX: PresetConfig = { presets: { 'acp-codex': { agent: 'codex', command: 'codex-acp' } } }
-  const codexDeps = {
-    modelsOf: () => [{ id: 'gpt-6-astra[low]', name: 'low' }, { id: 'gpt-6-astra[high]', name: 'high' }],
-    dialectOf: () => grokDialect,
+  const EFFORTED: PresetConfig = { presets: { 'acp-qoder': { agent: 'qoder', command: 'qoder' } } }
+  const effortedDeps = {
+    modelsOf: () => [{ id: 'qoder-max[low]', name: 'low' }, { id: 'qoder-max[high]', name: 'high' }],
+    dialectOf: () => cursorDialect,
   }
 
   it('maps a collapsed base pick to the preset that serves it at any effort', () => {
-    expect(presetForModel(CODEX, codexDeps, providerRoute('acp-codex'), 'gpt-6-astra')).toBe('acp-codex')
+    expect(presetForModel(EFFORTED, effortedDeps, providerRoute('acp-qoder'), 'qoder-max')).toBe('acp-qoder')
   })
 
   it('still maps an exact suffixed id', () => {
-    expect(presetForModel(CODEX, codexDeps, providerRoute('acp-codex'), 'gpt-6-astra[low]')).toBe('acp-codex')
+    expect(presetForModel(EFFORTED, effortedDeps, providerRoute('acp-qoder'), 'qoder-max[low]')).toBe('acp-qoder')
   })
 
   it('returns nothing for a base the preset serves at no effort', () => {
-    expect(presetForModel(CODEX, codexDeps, providerRoute('acp-codex'), 'gpt-5')).toBeUndefined()
+    expect(presetForModel(EFFORTED, effortedDeps, providerRoute('acp-qoder'), 'qoder-lite')).toBeUndefined()
   })
 })
 
-describe('zcode model plugin', () => {
-  it('names ZCode in the picker and streams tool calls without the gateway', async () => {
-    const { gateway, seen } = fakeGateway()
-    const asked: { purpose?: unknown; tools?: unknown }[] = []
-    const adapter = catalogAdapter(
-      { presets: { 'acp-zcode': { agent: 'zcode', models: [{ id: 'GLM-5.3', name: 'GLM 5.3' }] } } },
-      {
-        modelsOf: () => [{ id: 'GLM-5.3', name: 'GLM 5.3' }],
-        dialectOf: () => undefined,
-        gateway,
-        modelStream: (_presetId, request) => {
-          asked.push({ purpose: request.purpose, tools: request.tools })
-          return (async function* () {
-            yield { type: 'tool-call-delta' as const, index: 0, id: 'c1', name: 'read', argumentsDelta: '{}' }
-            yield { type: 'finish' as const, reason: { kind: 'tool-calls' as const } }
-          })()
-        },
-      },
-    )
-    expect(adapter.providerInfo(providerRoute('acp-zcode'))).toEqual({ id: 'acp:acp-zcode', name: 'ZCode' })
-    const chunks = await readStream(adapter.stream({
-      provider: providerRoute('acp-zcode'),
-      model: 'GLM-5.3',
-      sessionId: 's1',
-      purpose: 'compaction',
-      tools: [{ name: 'read', description: 'Read a file', parameters: { type: 'object' } }],
-    }))
-    expect(chunks.map(chunk => chunk.type)).toEqual(['tool-call-delta', 'finish'])
-    expect(asked).toEqual([{
-      purpose: 'compaction',
-      tools: [{ name: 'read', description: 'Read a file', parameters: { type: 'object' } }],
-    }])
-    expect(seen).toEqual([])
-  })
-})
 describe('agent 自己发布的强度档位（preset 声明）', () => {
   /** 一个用声明式档位的 preset：模型 id 不带后缀，强度走会话级选项。 */
   const declaredEffortAdapter = catalogAdapter({
@@ -473,20 +438,20 @@ describe('agent 自己发布的强度档位（preset 声明）', () => {
     expect(models[0]?.reasoning).toBeUndefined()
   })
 
-  it('模型 id 自带 [强度] 时以 id 归并结果为准（codex 那种），声明不覆盖它', async () => {
+  it('模型 id 自带 [强度] 时以 id 归并结果为准（带档位的 id 那种），声明不覆盖它', async () => {
     const both = catalogAdapter({
       presets: {
-        'acp-codex': { agent: 'codex', command: 'codex-acp', efforts: [{ id: 'bogus' }] },
+        'acp-qoder': { agent: 'qoder', command: 'qoder', efforts: [{ id: 'bogus' }] },
       },
     }, {
       modelsOf: () => [
-        { id: 'gpt-6.1-sol[low]', name: '6.1 Sol (low)' },
-        { id: 'gpt-6.1-sol[high]', name: '6.1 Sol (high)' },
+        { id: 'qoder-max[low]', name: 'Qoder Max (low)' },
+        { id: 'qoder-max[high]', name: 'Qoder Max (high)' },
       ],
       runtimeModelsOf: () => undefined,
       dialectFor: () => undefined,
     } as never)
-    const models = await both.listModels(providerRoute('acp-codex'))
+    const models = await both.listModels(providerRoute('acp-qoder'))
     expect(models[0]?.reasoning?.efforts?.map(effort => effort.id)).toEqual(['low', 'high'])
   })
 })

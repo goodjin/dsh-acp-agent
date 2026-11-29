@@ -5,10 +5,9 @@
  * 模型会被「粘住」，选择器一直显示「请选择模型」。与 qoder 行同款的硬保证：
  * 账本空覆盖不抹旧值；listModels 任何异常降级用声明清单回答。
  *
- * 范围边界：present-and-empty（运行时自报空清单）的「agent 什么都不服务」语义
- * 只对**外部 agent 行**有意义（claude/codex 等真的可能不服务任何模型）；对
- * 模型行（zcode/minimaxi，DSH 自己应答的那两行）空清单只能是异常状态，必须
- * 回退声明清单。
+ * 范围边界：present-and-empty（运行时自报空清单）就是「这个 agent 什么都不
+ * 服务」——声明清单不得覆盖它。本仓只剩外部 agent 行（zcode/minimax 两条模型
+ * 行已拆成独立仓），所以这里是唯一的语义。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -45,56 +44,50 @@ describe('运行时账本：空清单不抹掉非空旧值', () => {
   })
 })
 
-const ZCODE_CONFIG: PresetConfig = {
+const CONFIG: PresetConfig = {
   presets: {
-    'acp-zcode': { agent: 'zcode', models: [{ id: 'glm-5.3', name: 'GLM 5.3' }] },
     'acp-claude': { agent: 'claude', command: 'claude-agent-acp', models: [{ id: 'claude-opus-4', name: 'Claude Opus 4' }] },
+    'acp-cursor': { agent: 'cursor', command: 'cursor-agent', models: [{ id: 'cursor-4.7', name: 'Cursor 4.7' }] },
   },
 }
 
-function zcodeAdapterWith(runtimeModelsOf: unknown, ensureModels?: () => Promise<void>) {
-  return catalogAdapter(ZCODE_CONFIG, {
-    modelsOf: (presetId: string) => ZCODE_CONFIG.presets[presetId]?.models ?? [],
+function adapterWith(runtimeModelsOf: unknown, ensureModels?: () => Promise<void>) {
+  return catalogAdapter(CONFIG, {
+    modelsOf: (presetId: string) => CONFIG.presets[presetId]?.models ?? [],
     ...(runtimeModelsOf === undefined ? {} : { runtimeModelsOf: runtimeModelsOf as (presetId: string) => readonly { id: string; name: string }[] | undefined }),
     dialectOf: () => undefined,
     ...(ensureModels === undefined ? {} : { ensureModels }),
   })
 }
 
-describe('目录适配器：模型行的空与异常都回退声明清单', () => {
-  it('zcode present-and-empty → listModels 回退声明清单', async () => {
-    const adapter = zcodeAdapterWith(() => [])
-    const models = await adapter.listModels(providerRoute('acp-zcode'))
-    expect(models.map(m => m.id)).toEqual(['glm-5.3'])
-  })
-
-  it('外部 agent present-and-empty → 保持空（那是 agent 说自己不服务）', async () => {
-    const adapter = zcodeAdapterWith((presetId: string) => presetId === 'acp-claude' ? [] : undefined)
+describe('目录适配器：外部 agent 行的空与异常', () => {
+  it('present-and-empty → 保持空（那是 agent 说自己不服务）', async () => {
+    const adapter = adapterWith(() => [])
     const models = await adapter.listModels(providerRoute('acp-claude'))
     expect(models).toEqual([])
   })
 
   it('ensureModels 抛错 → listModels 仍按声明清单回答', async () => {
-    const adapter = zcodeAdapterWith(undefined, async () => { throw new Error('upstream refused') })
-    const models = await adapter.listModels(providerRoute('acp-zcode'))
-    expect(models.map(m => m.id)).toEqual(['glm-5.3'])
+    const adapter = adapterWith(undefined, async () => { throw new Error('upstream refused') })
+    const models = await adapter.listModels(providerRoute('acp-claude'))
+    expect(models.map(m => m.id)).toEqual(['claude-opus-4'])
   })
 
   it('runtimeModelsOf 抛错 → listModels 仍按声明清单回答', async () => {
-    const adapter = zcodeAdapterWith(() => { throw new Error('ledger blew up') })
-    const models = await adapter.listModels(providerRoute('acp-zcode'))
-    expect(models.map(m => m.id)).toEqual(['glm-5.3'])
+    const adapter = adapterWith(() => { throw new Error('ledger blew up') })
+    const models = await adapter.listModels(providerRoute('acp-claude'))
+    expect(models.map(m => m.id)).toEqual(['claude-opus-4'])
   })
 
-  it('非空运行时清单照旧权威（回退只兜异常与模型行的空）', async () => {
-    const adapter = zcodeAdapterWith((presetId: string) => presetId === 'acp-zcode' ? [{ id: 'rt-model', name: 'Runtime Only' }] : undefined)
-    const models = await adapter.listModels(providerRoute('acp-zcode'))
+  it('非空运行时清单照旧权威（回退只兜异常）', async () => {
+    const adapter = adapterWith((presetId: string) => presetId === 'acp-claude' ? [{ id: 'rt-model', name: 'Runtime Only' }] : undefined)
+    const models = await adapter.listModels(providerRoute('acp-claude'))
     expect(models.map(m => m.id)).toEqual(['rt-model'])
   })
 
-  it('resolveModel 对模型行的 present-and-empty 也按声明清单解析', async () => {
-    const adapter = zcodeAdapterWith(() => [])
-    const resolved = await adapter.resolveModel(providerRoute('acp-zcode'), 'glm-5.3')
-    expect(resolved).toMatchObject({ id: 'glm-5.3', name: 'GLM 5.3' })
+  it('resolveModel 对 present-and-empty 里未声明的 id 回身份元数据（不抛）', async () => {
+    const adapter = adapterWith(() => [])
+    const resolved = await adapter.resolveModel(providerRoute('acp-claude'), 'claude-opus-4')
+    expect(resolved).toEqual({ provider: providerRoute('acp-claude'), id: 'claude-opus-4', name: 'claude-opus-4' })
   })
 })

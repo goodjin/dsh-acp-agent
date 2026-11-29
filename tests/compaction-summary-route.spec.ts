@@ -1,9 +1,9 @@
 /**
  * 压缩的摘要请求要有一条能服务后台请求的路由。
  *
- * 2026-11-06 现场（两次，11-07 又一次）：会话跑在 grok（外部 agent）上，用户
+ * 2026-11-06 现场（两次，11-07 又一次）：会话跑在外部 agent（ACP）上，用户
  * 切到 iquest，宿主压缩在切换那一步要生成摘要——而摘要请求发往会话**当前**的
- * 路由（切换前的 grok）。外部 agent 只回答对话轮次，不接后台请求，于是摘要被
+ * 路由（切换前的那个外部 agent）。外部 agent 只回答对话轮次，不接后台请求，于是摘要被
  * 拒（"does not serve background compaction requests"），整个切换以
  * MODEL_SWITCH_COMPACTION_FAILED 失败。
  *
@@ -13,8 +13,7 @@
  * 配置值落在同一行上（`dsh --dump-config` 可见）。
  *
  * 这条路由必须是**原生**路由（宿主自己的 LLM 服务），不能是 ACP 行：ACP 的
- * 模型行（zcode/minimax）只在 preset 里注册，不在宿主的 llm 注册表里，宿主
- * 按 provider 找不到它们。
+ * 行只在 preset 里注册，不在宿主的 llm 注册表里，宿主按 provider 找不到它们。
  */
 
 import { readFileSync } from 'node:fs'

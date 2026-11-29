@@ -18,7 +18,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { AcpClient, TerminalService, StdioAcpTransport, GrokServeTransport } from '../src/index.ts'
+import { AcpClient, StdioAcpTransport } from '../src/index.ts'
 import type { AcpDialect, AcpTransport } from '../src/index.ts'
 import { AcpTurnRunner } from '../src/runner.ts'
 import type { ChildSessionLike, SubagentSessionHost } from '../src/subagent-sessions.ts'
@@ -29,8 +29,7 @@ import { AcpAssistantStream } from '../src/stream.ts'
 import { makeContentWriter, UNDELIVERED } from '../src/content-writer.ts'
 import { projectStepContent } from '../src/index.ts'
 import { claudeDialect } from '../src/index.ts'
-import { codexDialect, cursorDialect, qoderDialect } from '../src/index.ts'
-import { grokDialect } from '../src/index.ts'
+import { cursorDialect, qoderDialect } from '../src/index.ts'
 import { bridgePermissions } from '../src/index.ts'
 import { DELEGATION_ROUTE_PATH } from '../src/delegation-route.ts'
 import type { StepEndReason, TurnContext } from '../src/dispatch.ts'
@@ -44,7 +43,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const LIVE = process.env['ACP_AGENT_LIVE_ACP'] === '1'
-const CODEX_ACP = process.env['THREADHARBOR_CODEX_ACP'] ?? 'codex-acp'
 const CURSOR_ACP = process.env['THREADHARBOR_CURSOR_ACP'] ?? 'cursor-agent'
 const CLAUDE_ACP = process.env['THREADHARBOR_CLAUDE_ACP'] ?? 'claude-agent-acp'
 
@@ -55,7 +53,6 @@ async function runDispatch(command: string, dialect: AcpDialect, options: { mode
   const cwd = await mkdtemp(join(tmpdir(), 'th-acp-dispatch-'))
   const transport = new StdioAcpTransport({ command, args: stdioArgsForDialect(dialect), cwd, onDiagnostic: () => {} })
   const client = new AcpClient(transport, dialect)
-  if (dialect.id === 'grok') client.terminals = new TerminalService()
   // Through the very bridge production uses, so this exercises the fail-closed
   // path rather than a test-only shortcut.
   client.onPermissionRequest = request => bridgePermissions(request, async () => 'allowed-once')
@@ -66,7 +63,7 @@ async function runDispatch(command: string, dialect: AcpDialect, options: { mode
   // frame sink here would make every streaming assertion below pass vacuously
   // — the frames reach the client but never the turn.
   const runner = new AcpTurnRunner(
-    adaptClient(client, grokDialect),
+    adaptClient(client, dialect),
     {
       cwd,
       ...(options.modeId === undefined ? {} : { modeId: options.modeId }),
@@ -129,7 +126,7 @@ type SegmentedTurn = {
 }
 
 /**
- * Drive one real codex turn through runSteps the way the takeover loop does.
+ * Drive one real agent turn through runSteps the way the takeover loop does.
  *
  * Everything is the production wiring — the adapted client port, a runner
  * carrying the dialect (the segmenter and the live cards exist only then),
@@ -144,8 +141,8 @@ async function runStepsLive(prompt: string, options?: {
   dialect?: AcpDialect
   command?: string
 }): Promise<SegmentedTurn> {
-  const dialect = options?.dialect ?? codexDialect
-  const command = options?.command ?? CODEX_ACP
+  const dialect = options?.dialect ?? claudeDialect
+  const command = options?.command ?? CLAUDE_ACP
   const cwd = await mkdtemp(join(tmpdir(), 'th-acp-runsteps-'))
   const transport = new StdioAcpTransport({ command, args: stdioArgsForDialect(dialect), cwd, onDiagnostic: () => {} })
   const client = new AcpClient(transport, dialect)
@@ -243,7 +240,7 @@ async function runStepsLive(prompt: string, options?: {
 
 /** The usage the reply reported and the log may honestly carry, or nothing. */
 function reportedUsage(reply: SegmentedTurn['promptReply']): { inputTokens: number; outputTokens: number } | undefined {
-  const usage = reply === undefined ? undefined : codexDialect.readReplyUsage(reply)
+  const usage = reply === undefined ? undefined : claudeDialect.readReplyUsage(reply)
   if (usage === undefined) return undefined
   if (!Number.isSafeInteger(usage.inputTokens) || !Number.isSafeInteger(usage.outputTokens)) return undefined
   return { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }
@@ -261,17 +258,9 @@ describe.skipIf(!LIVE)('dispatch stack against real agents', () => {
     client.close()
   }, 240_000)
 
-  it('streams text while the turn is still running (codex)', async () => {
-    const { deltas, result, client } = await runDispatch(CODEX_ACP, codexDialect)
-    expect(deltas.length).toBeGreaterThan(0)
-    expect(deltas.some(d => !d.settled)).toBe(true)
-    expect(result.end.kind).toBe('completed')
-    client.close()
-  }, 240_000)
-
   it('projects a real turn into content events', async () => {
-    const { result, client } = await runDispatch(CODEX_ACP, codexDialect)
-    const events = projectStepContent(result.frames as never[], { turn: 1, step: 1, dialect: codexDialect })
+    const { result, client } = await runDispatch(CURSOR_ACP, cursorDialect)
+    const events = projectStepContent(result.frames as never[], { turn: 1, step: 1, dialect: cursorDialect })
     // Only content events: the native loop owns the boundaries around them.
     expect(events.every(e => e.type === 'assistant/message' || e.type === 'tool/call' || e.type === 'tool/result')).toBe(true)
     expect(events.some(e => e.type === 'assistant/message')).toBe(true)
@@ -279,7 +268,7 @@ describe.skipIf(!LIVE)('dispatch stack against real agents', () => {
   }, 240_000)
 
   /**
-   * The segmented takeover against a real codex turn (Tasks 1-6 end to end).
+   * The segmented takeover against a real agent turn (Tasks 1-6 end to end).
    *
    * A turn that actually segmented — some later call wrote events under its
    * own step — must span at least two runSteps calls: the first returning
@@ -289,7 +278,7 @@ describe.skipIf(!LIVE)('dispatch stack against real agents', () => {
    * segment must be on the log before the prompt reply resolved (the live
    * result, not a turn-end replay), and the final segment's message carries
    * the usage the reply itself reported. Model mood is tolerated where it is
-   * real: codex may answer without touching a tool, and a tool it runs as
+   * real: an agent may answer without touching a tool, and a tool it runs as
    * its very last act forms no boundary at all (the segmenter needs fresh
    * content after the batch settles) — both turns are one call, and the
    * branch is read off what the frames actually wrote, not off what the
@@ -414,13 +403,13 @@ describe.skipIf(!LIVE)('dispatch stack against real agents', () => {
   }, 300_000)
 
   /**
-   * 外部子代理 → 影子子会话（真实 codex 回合）。
+   * 外部子代理 → 影子子会话（真实 claude 回合）。
    *
    * 条件断言：是否真的派子代理由模型决定——没有出生帧就只断言回合正常收尾
    * （测试不替模型打包票）；有出生帧就必须看到会话创建（`acp-sub-` 前缀）、
    * 父会话目录事件、任务用户消息；子会话只在其真实终态到达时收尾。
    */
-  it('codex: a real subagent turn becomes a shadow child session', async () => {
+  it('claude: a real subagent turn becomes a shadow child session', async () => {
     const children: { id: string; appends: { type: string; payload: unknown }[] }[] = []
     const parentEvents: { type: string; payload: unknown }[] = []
     const host: SubagentSessionHost = {
@@ -465,10 +454,10 @@ describe.skipIf(!LIVE)('dispatch stack against real agents', () => {
   }, 300_000)
 
   /**
-   * cursor: 接管路径的活体验收（对照 codex 的同一组断言）。
+   * cursor: 接管路径的活体验收（对照 claude 的同一组断言）。
    *
    * cursor 走自己的方言——`kind` 当工具名、pending 占位帧、diff 输出、无用量——
-   * 但接管路径的契约与 codex 相同：正文/思考在回合进行中就进流；工具结果在应答
+   * 但接管路径的契约与 claude 相同：正文/思考在回合进行中就进流；工具结果在应答
    * 落定前落盘（实时结果，不是回合末重放）；切段时首调 null、末调 completed；
    * 回合末的遥测只以汇总卡出现，不混别的内容。
    */
@@ -501,7 +490,7 @@ describe.skipIf(!LIVE)('dispatch stack against real agents', () => {
   }, 300_000)
 
   /**
-   * claude: 接管路径的活体验收（对照 codex/cursor 的同一组断言）。
+   * claude: 接管路径的活体验收（对照 cursor 的同一组断言）。
    *
    * claude 的方言差异（工具名在 _meta.claudeCode.toolName、双层嵌套 content、
    * 双帧工具生命周期）不影响接管路径的契约：分段、实时结果、遥测汇总。
@@ -531,7 +520,7 @@ describe.skipIf(!LIVE)('dispatch stack against real agents', () => {
    * claude turn whose user message carries an image. claude's table cell says
    * no, so the wire prompt must stay text-only, and the writer must expand the
    * held-back attachment into the paired 未送达 row — never the internal marker.
-   * (The wire-level half — codex/grok/cursor really reading an image — lives in
+   * (The wire-level half — cursor really reading an image — lives in
    * the ACP package's live spec.)
    */
   it('claude: a declined image rides no wire prompt and lands as the 未送达 row', async () => {
@@ -625,7 +614,6 @@ describe.skipIf(!LIVE)('dispatch stack against real agents', () => {
 // 照抄生产（tests/mcp-attach.spec.ts 钉死的那份），帧内容零修改。
 
 const QODER_ACP = process.env['THREADHARBOR_QODER_ACP'] ?? 'qoderclicn'
-const GROK_CLI = process.env['THREADHARBOR_GROK_ACP'] ?? 'grok'
 
 /** 假宿主认的会话 id：桥接进程原样转发挂载时 env 里那一份，收到即证明 env 通了 */
 const PROBE_DSH_SESSION = 'probe-dsh-session'
@@ -762,8 +750,6 @@ type ProbeAgent = {
   readonly dialect: AcpDialect
   /** claude 不给 'default' 连问都不问 */
   readonly modeId?: string
-  /** grok 不是 stdio 服务端，是 agent serve + WebSocket */
-  readonly viaWebSocket?: boolean
   /** qoder 要过滤 IDE 注入的启动环境 */
   readonly scrubEnv?: boolean
 }
@@ -799,19 +785,16 @@ async function runMcpProbe(agent: ProbeAgent): Promise<ProbeOutcome> {
     ],
   }
 
-  const transport = agent.viaWebSocket === true
-    ? await GrokServeTransport.create({ command: agent.command, cwd, onDiagnostic: () => {} })
-    : new StdioAcpTransport({
-        command: agent.command,
-        args: stdioArgsForDialect(agent.dialect),
-        cwd,
-        onDiagnostic: () => {},
-        // qoder 继承 IDE 启动标记会直接死（spawn-args.ts 的实测）；探针与
-        // 生产同一份过滤，结论才不依赖跑测时用的是哪个外壳
-        ...(agent.scrubEnv === true ? { env: stdioEnvFor(agent.dialect.id) ?? undefined } : {}),
-      })
+  const transport = new StdioAcpTransport({
+    command: agent.command,
+    args: stdioArgsForDialect(agent.dialect),
+    cwd,
+    onDiagnostic: () => {},
+    // qoder 继承 IDE 启动标记会直接死（spawn-args.ts 的实测）；探针与
+    // 生产同一份过滤，结论才不依赖跑测时用的是哪个外壳
+    ...(agent.scrubEnv === true ? { env: stdioEnvFor(agent.dialect.id) ?? undefined } : {}),
+  })
   const client = new AcpClient(transport, agent.dialect)
-  if (agent.dialect.id === 'grok') client.terminals = new TerminalService()
   // 与 runStepsLive 同一套应答器：qoder 不应答权限请求会把 session/prompt 挂死
   client.onPermissionRequest = request => bridgePermissions(request, async () => 'allowed-once')
   client.onExtensionRequest = frame => {
@@ -904,14 +887,7 @@ function pingSent(outcome: ProbeOutcome): boolean {
   return outcome.tee.some(entry => entry.dir === 'in' && entry.method === 'ping')
 }
 
-describe.skipIf(!LIVE)('MCP 委派探针：五家真机认不认客户端挂的 MCP 服务器', () => {
-  it('codex：认 MCP、列工具、调 delegate，子代理输出回到回合', async () => {
-    const outcome = await runMcpProbe({ command: CODEX_ACP, dialect: codexDialect })
-    expectBridgeHandshake(outcome)
-    expectDelegated(outcome)
-    console.log(`[mcp-probe] codex 发 ping：${pingSent(outcome)}`)
-  }, 300_000)
-
+describe.skipIf(!LIVE)('MCP 委派探针：三家真机认不认客户端挂的 MCP 服务器', () => {
   it('claude：认 MCP、列工具、调 delegate，子代理输出回到回合', async () => {
     const outcome = await runMcpProbe({ command: CLAUDE_ACP, dialect: claudeDialect, modeId: 'default' })
     expectBridgeHandshake(outcome)
@@ -938,10 +914,4 @@ describe.skipIf(!LIVE)('MCP 委派探针：五家真机认不认客户端挂的 
     console.log(`[mcp-probe] qoder 发 ping：${pingSent(outcome)}`)
   }, 300_000)
 
-  it('grok：认 MCP、列工具、调 delegate，子代理输出回到回合（WebSocket）', async () => {
-    const outcome = await runMcpProbe({ command: GROK_CLI, dialect: grokDialect, viaWebSocket: true })
-    expectBridgeHandshake(outcome)
-    expectDelegated(outcome)
-    console.log(`[mcp-probe] grok 发 ping：${pingSent(outcome)}`)
-  }, 300_000)
 })

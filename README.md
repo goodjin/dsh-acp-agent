@@ -2,7 +2,17 @@
 
 [English](README.md) | [中文](README.zh.md)
 
-A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that connects external coding agents to DSH's native session interface. Supports GLM (ZCode), MiniMax, Codex, Claude, Grok, Cursor, and Qoder.
+A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that connects external coding agents to DSH's native session interface. Supports Claude, Cursor, and Qoder.
+
+> **Change (2026-11-29):** Codex now lives in its own plugin (it talks HTTP directly), so this
+> repo no longer ships a Codex dialect, the `acp-codex` preset row, or the Codex quota route.
+> The historical measurements below that mention Codex are kept as history.
+>
+> **Change (2026-11-29):** The GLM (ZCode) and MiniMax model rows moved to their own plugins
+> (`dsh-zcode` / `dsh-minimax`). One provider can only have one adapter, so installing both
+> sides registers it twice: this repo's `acp-zcode` / `acp-minimax` preset rows, their two
+> quota rows, both model clients and both quota pills are gone. Use those repos for those two
+> providers; the historical measurements below are kept as history.
 
 > **Developing or debugging this plugin?** The host contract (preset declaration rows,
 > client rows, quota routes, the ACP agent framework) is defined by the official DeepSeek
@@ -16,16 +26,14 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin tha
 **Host side** (loads in the DSH process):
 
 - **ACP agent framework** — transports (stdio, WebSocket), per-agent dialects, frame projection, terminal & file sub-protocols
-- **GLM (ZCode) model client** — reads the local ZCode coding-plan key, calls GLM Coding Plan, streams responses
-- **MiniMax model client** — reads/refreshes MiniMax Code credentials, calls managed gateway
 - **Preset dispatch** — registers external agents as DSH presets, takes over sessions, routes turns, handles model switching
-- **Quota endpoints** — host-side GLM/MiniMax/Codex/Claude/Grok quota routes (credentials never leave the host process)
+- **Quota endpoints** — host-side Claude quota route (credentials never leave the host process)
 - **Roster filter** — hides marked presets from the new-session picker
 - **Mermaid asset** — serves the Mermaid rendering runtime on demand
 
 **Browser side** (`./client` entry, auto-loaded by DSH Web via the `dsh.client` declaration):
 
-- **Quota pills** — the GLM/MiniMax/Codex/Claude/Grok pills under the composer, polling the host routes
+- **Quota pills** — the Claude (and DeepSeek account) pills under the composer, polling the host routes
 - **Model visibility panel** — settings section to hide providers and models from the pickers
 - **Model label** — the composer's model chip
 - **Switch feedback** — handover notice and switch progress bar when the conversation moves to a new session
@@ -39,52 +47,13 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin tha
   cannot be re-declared. ACP segment rendering will return via a legal seat
   (e.g. registering into `conversation.chat.reasoning.body`).
 
-## MiniMax login: refresh, and what happens when it can't
+## GLM (ZCode) and MiniMax: moved out of this repo
 
-The MiniMax client borrows the local MiniMax Code login
-(`~/.minimax/auth/<buildEnv>/<region>/mcode-public/auth.json`) and refreshes it through
-the same official OAuth core — same credential store, same cross-process lock — so a
-refresh here never invalidates the desktop app or the CLI.
-
-When the refresh token itself is dead, retrying is pointless, so the plugin now says
-*where to authorize* instead of failing quietly:
-
-- `resolveCredential` raises `MiniMaxLoginRequiredError` (`reason: 'missing' | 'expired'`);
-- the quota route (`GET /acp-agent/minimax/quota`) answers
-  `{ ok: false, needsLogin: true, login: { url, userCode?, expiresInSec? } }`;
-- a model request that cannot authenticate puts the authorization link into the error
-  it streams into the conversation, so the link is clickable where the failure shows up.
-
-The link comes from the same device-authorization flow the desktop app uses
-(`POST /oauth2/device/code` → `verification_uri_complete`). The plugin starts one in the
-background and waits at most 3 s for the prompt, because while MiniMax Code is running it
-holds the auth lock and our login has to queue: the first response may carry just the
-account origin, and the next poll (30 s later) the complete link with the user code. Once
-the user authorizes, the official core writes the new credential back to the shared
-`auth.json` and the next call simply works. Tokens never enter these payloads, log lines
-or error strings.
-
-## Where the GLM (ZCode) key comes from
-
-The GLM client reads the coding-plan key from the ZCode desktop app's own files, and it
-reads them per request — never from a cache, because the app rewrites those files when the
-user signs in again or switches plans, and a cached key is a key that no longer works.
-
-Two places hold it, the newer one first:
-
-1. `~/.zcode/v2/config.json` — the app's provider configuration. The coding-plan provider
-   entry carries the key in plain text under `options.apiKey`, right next to the
-   `options.baseURL` that entry serves. The entry is picked by **the gateway it serves**,
-   not by its name: the same file also carries the start-plan entry, whose value is a
-   short-lived JWT for a different gateway.
-2. `~/.zcode/v2/credentials.json` — the encrypted credential file, entry
-   `account-provider:coding-plan:…:api-key`. Older apps wrote the key there. The current
-   app (3.17.2, checked 2026-11-06) writes that entry no more; the key lives only in the
-   provider configuration.
-
-`ZCODE_DATA_BASE_DIR` moves both files; `ZCODE_ACP_CONFIG_FILE` and
-`ZCODE_ACP_CREDENTIALS_FILE` point at them one by one. When neither place holds a key, the
-error names both files and the gateway — never the key itself.
+Both model clients (credential reading, upstream calls, model lists, quota and daily
+check-in) now live in their own plugins, `dsh-zcode` and `dsh-minimax` — see those repos for
+where the key comes from and how it is refreshed. This repo no longer contains any code or
+route that points at those two providers; install those plugins instead of this repo's old
+rows.
 
 ## When a row doesn't mount: the self-report seam
 
@@ -95,7 +64,7 @@ imports nothing from the package — it still loads and speaks while everything 
 After boot it prints one line naming what is missing and why:
 
 ```
-acp-agent health: 12/13 行已挂载；未挂载 1 行 — acp-agent-minimaxi-quota（MiniMax 套餐额度接口）：SyntaxError: TypeScript parameter property is not supported in strip-only mode
+acp-agent health: 10/11 行已挂载；未挂载 1 行 — acp-agent-claude-quota（Claude 额度接口）：SyntaxError: TypeScript parameter property is not supported in strip-only mode
 ```
 
 and serves the same ledger as JSON at `GET /acp-agent/health`:
@@ -108,8 +77,9 @@ The same line is appended, timestamped, to `$DSH_HOME/logs/acp-agent-health.log`
 per boot. That file is the point of the exercise: the desktop app hands the host's stderr to
 nobody, so after an incident this is what you can read without rerunning anything.
 
-Why it exists: on 2026-11-03 a constructor parameter property in `src/minimaxi/credential.ts`
-made every row importing it fail under DSH's strip-only TypeScript loader. The host half and
+Why it exists: on 2026-11-03 a constructor parameter property made every row importing it
+fail under DSH's strip-only TypeScript loader (that file was the MiniMax client, which moved
+to `dsh-minimax` together with its model row). The host half and
 the browser half vanished together with nothing visible in any log; the cause was only found
 by probing whether a quota route existed. Two gates now stand in front of that: the audit row
 above, and `tests/entry-loadability.spec.ts`, which imports every host entry with a real
@@ -119,7 +89,7 @@ above, and `tests/entry-loadability.spec.ts`, which imports every host entry wit
 
 Settings → **Hide providers and models** (`acp-agent-model-block`, the row below "acp-agent").
 It lists the providers the host can route with an API key — the pi-ai set plus DeepSeek's own
-key provider — and nothing else: the ACP / Codex / WorkBuddy / Qoder rows register adapters,
+key provider — and nothing else: the ACP / WorkBuddy / Qoder rows register adapters,
 never configurable providers, so they are not listed here and keep using their own sections.
 The account-login entry (`deepseek-account`) is left out too: it has no key to hide and is
 turned off by logging out.
@@ -198,14 +168,13 @@ Or add to your profile's `package.json`:
 }
 ```
 
-Then add the agent presets you want to your profile's `cordis.patch.yml`. This repo ships its own `cordis.patch.yml` with the seven agent preset rows, the browser-half roster row (`acp-agent-client`, a bare package-name row — DSH only treats rows named exactly that way as client entries), the host-side `roster-filter` / `zcode-quota` / `minimaxi-quota` / `codex-quota` / `claude-quota` mounts (moved here from the threadharbor umbrella in 2026-11), and the `health` self-report row. See the [installation guide](https://github.com/goodjin/acp-agent/blob/main/docs/install-plugins.zh.md) for details.
+Then add the agent presets you want to your profile's `cordis.patch.yml`. This repo ships its own `cordis.patch.yml` with the two agent preset rows (claude / cursor), the browser-half roster row (`acp-agent-client`, a bare package-name row — DSH only treats rows named exactly that way as client entries), the host-side `roster-filter` / `claude-quota` mounts (moved here from the threadharbor umbrella in 2026-11), and the `health` self-report row. See the [installation guide](https://github.com/goodjin/acp-agent/blob/main/docs/install-plugins.zh.md) for details.
 
 ## Requirements
 
 - DSH ≥ 0.2.1-rc.2
 - Node ≥ 22.19 (or ≥ 24)
-- For GLM: ZCode desktop app installed and logged in
-- For MiniMax: MiniMax Code installed and logged in
+- For GLM / MiniMax: install `dsh-zcode` / `dsh-minimax` (not shipped here)
 
 ## Publish
 

@@ -17,7 +17,6 @@ describe('stdioArgsFor', () => {
 
   it('adds nothing for binaries that are the service already', () => {
     expect(stdioArgsFor('claude')).toEqual([])
-    expect(stdioArgsFor('codex')).toEqual([])
     expect(stdioArgsFor(undefined)).toEqual([])
   })
 })

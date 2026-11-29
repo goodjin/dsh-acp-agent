@@ -11,7 +11,6 @@
 import { catalogAdapter, providerRoute } from './catalog.ts'
 import type { CatalogDeps } from './catalog.ts'
 import type { AcpDialect } from './index.ts'
-import { isModelBackedAgent } from './model-plugins.ts'
 import type { AcpPresetConfig, PresetConfig } from './registry.ts'
 import { loadAllSelections } from './selection.ts'
 
@@ -22,7 +21,7 @@ import { loadAllSelections } from './selection.ts'
  * selection route is its own loader row and shares nothing with the preset
  * rows but the module graph, yet its GET must answer with each preset's RAW
  * model list — which lives in the preset row's config (`acp-codex` row carries
- * Codex's declared models, `acp-grok` Grok's, …). Without this table the route
+ * Codex's declared models, `acp-cursor` Cursor's, …). Without this table the route
  * has no way to reach that config (its `apply` gets an empty `deps`, never the
  * host's preset config), so `configOf` reads `undefined` and every preset comes
  * back with an empty model list — the settings section renders six empty
@@ -163,12 +162,7 @@ export function modelsOfPreset(
   if (preset === undefined) return []
   const dialect = factory.dialectFor(presetId, preset)
   // Not ours, or an agent that publishes nothing: no models to advertise.
-  // A model row has no frame dialect of its own — it is answered inside the
-  // native loop — so the configured list is the catalog, and that is exactly
-  // what the picker offers. This has to read the same list the plugin gate
-  // reads; naming one member of it here is how a row ends up registered with
-  // an empty model list.
-  if (dialect === undefined && !isModelBackedAgent(preset.agent)) return []
+  if (dialect === undefined) return []
   return preset.models ?? []
 }
 

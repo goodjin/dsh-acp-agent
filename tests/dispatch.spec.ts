@@ -52,31 +52,31 @@ const HUMAN_CLAIM: StepDecisionLike = {
 
 describe('resolvePreset', () => {
   it('finds the binding named by the session header', () => {
-    const agent = new FakeAgent('acp-grok')
-    expect(resolvePreset(agent, new Map([['acp-grok', binding()]]))).toBeDefined()
+    const agent = new FakeAgent('acp-cursor')
+    expect(resolvePreset(agent, new Map([['acp-cursor', binding()]]))).toBeDefined()
   })
 
   it('leaves a session with no preset alone', () => {
-    expect(resolvePreset(new FakeAgent(), new Map([['acp-grok', binding()]]))).toBeUndefined()
+    expect(resolvePreset(new FakeAgent(), new Map([['acp-cursor', binding()]]))).toBeUndefined()
   })
 
   it('leaves a native preset alone, even though it is a preset', () => {
-    expect(resolvePreset(new FakeAgent('dsh'), new Map([['acp-grok', binding()]]))).toBeUndefined()
+    expect(resolvePreset(new FakeAgent('dsh'), new Map([['acp-cursor', binding()]]))).toBeUndefined()
   })
 })
 
 describe('installAcpDispatch', () => {
   it('takes over a session whose preset names an external agent', async () => {
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const before = protoStepOf(agent)
-    expect(installAcpDispatch(agent, new Map([['acp-grok', binding()]]), { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) })).toBe(true)
+    expect(installAcpDispatch(agent, new Map([['acp-cursor', binding()]]), { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) })).toBe(true)
     expect(protoStepOf(agent)).toBe(before)
   })
 
   it('does not touch a native session at all', async () => {
     const agent = new FakeAgent('dsh')
     const before = protoStepOf(agent)
-    expect(installAcpDispatch(agent, new Map([['acp-grok', binding()]]), { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) })).toBe(false)
+    expect(installAcpDispatch(agent, new Map([['acp-cursor', binding()]]), { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) })).toBe(false)
     // Same function reference: the native path is not merely bypassed, it is
     // untouched, so there is nothing to regress.
     expect(protoStepOf(agent)).toBe(before)
@@ -85,10 +85,10 @@ describe('installAcpDispatch', () => {
   it('leaves one session taking over not affecting another', async () => {
     // The class is shared by every session, so anything patched on the prototype
     // would change native sessions too.
-    const taken = new FakeAgent('acp-grok')
+    const taken = new FakeAgent('acp-cursor')
     const native = new FakeAgent('dsh')
     const nativeStepBefore = protoStepOf(native)
-    installAcpDispatch(taken, new Map([['acp-grok', binding()]]), { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) })
+    installAcpDispatch(taken, new Map([['acp-cursor', binding()]]), { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) })
     expect(protoStepOf(native)).toBe(nativeStepBefore)
     // No own property: the native session still reaches the prototype method,
     // untouched. (Looking up `native.step` would find it through the chain.)
@@ -97,11 +97,11 @@ describe('installAcpDispatch', () => {
   })
 
   it('runs the external agent instead of the native step', async () => {
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const ran: StepDecisionLike[] = []
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async decision => { ran.push(decision); return { frames: [], end: { kind: 'completed' } } })]]),
+      new Map([['acp-cursor', binding(async decision => { ran.push(decision); return { frames: [], end: { kind: 'completed' } } })]]),
       { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) },
     )
 
@@ -118,11 +118,11 @@ describe('installAcpDispatch', () => {
     // the run would write whatever the previous turn left behind — usually
     // nothing at all. The user's own messages are the input, so they are written
     // before the run and again show up first in the order below.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const order: string[] = []
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async (_decision, turn) => {
+      new Map([['acp-cursor', binding(async (_decision, turn) => {
         order.push('run')
         const result = { frames: [], end: { kind: 'completed' as const } }
         turn.write(turn.produce(result))
@@ -142,9 +142,9 @@ describe('installAcpDispatch', () => {
   })
 
   it('writes the produced content events in order', async () => {
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const written: string[] = []
-    installAcpDispatch(agent, new Map([['acp-grok', binding()]]), {
+    installAcpDispatch(agent, new Map([['acp-cursor', binding()]]), {
       produce: () => [
         { type: 'tool/call', payload: { callId: 'c1' } },
         { type: 'tool/result', payload: { callId: 'c1' } },
@@ -158,11 +158,11 @@ describe('installAcpDispatch', () => {
   })
 
   it('still runs the external agent when one step follows another', async () => {
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     let runs = 0
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async () => { runs += 1; return { frames: [], end: { kind: 'completed' } } })]]),
+      new Map([['acp-cursor', binding(async () => { runs += 1; return { frames: [], end: { kind: 'completed' } } })]]),
       { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) },
     )
     const host = agent as unknown as { step(d: StepDecisionLike): Promise<unknown> }
@@ -173,10 +173,10 @@ describe('installAcpDispatch', () => {
 
   it('refuses loudly when there is no step to replace', () => {
     // Silently doing nothing here produces a session that never answers.
-    const agent = { session: { header: { agentPreset: 'acp-grok' } } }
+    const agent = { session: { header: { agentPreset: 'acp-cursor' } } }
     expect(() => installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding()]]),
+      new Map([['acp-cursor', binding()]]),
       { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) },
     )).toThrow(/no step/i)
   })
@@ -190,8 +190,8 @@ describe('installAcpDispatch', () => {
     // The same preset can be selected twice on a blank session; the second
     // select re-announces the preset and must not stack a second wrapper (and
     // must not log a second takeover for the same install).
-    const agent = new FakeAgent('acp-grok')
-    const table = new Map([['acp-grok', binding()]])
+    const agent = new FakeAgent('acp-cursor')
+    const table = new Map([['acp-cursor', binding()]])
     const options = { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) }
     expect(installAcpDispatch(agent, table, options)).toBe(true)
     const own = (agent as unknown as Record<string, unknown>)['step']
@@ -204,12 +204,12 @@ describe('installAcpDispatch', () => {
     // rebinds the agent's scope then — no `agent/created` fires again — so a
     // step captured once would keep driving the session under the old agent.
     // The step therefore re-reads the preset on every turn.
-    const agent = new FakeAgent('acp-grok')
-    let current: string | undefined = 'acp-grok'
+    const agent = new FakeAgent('acp-cursor')
+    let current: string | undefined = 'acp-cursor'
     const ran: StepDecisionLike[] = []
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async decision => { ran.push(decision); return { frames: [], end: { kind: 'completed' } } })]]),
+      new Map([['acp-cursor', binding(async decision => { ran.push(decision); return { frames: [], end: { kind: 'completed' } } })]]),
       { produce: () => [], write: () => undefined, presetOf: () => current, positionOf: () => ({ turn: 1, step: 1 }) },
     )
     const host = agent as unknown as { step(d: StepDecisionLike): Promise<unknown> }
@@ -226,11 +226,11 @@ describe('installAcpDispatch', () => {
   it('keeps driving the session while the preset still names this row', async () => {
     // The per-turn re-read must not degrade the standing case: a session created
     // on this preset keeps taking every turn from the external agent.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     let runs = 0
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async () => { runs += 1; return { frames: [], end: { kind: 'completed' } } })]]),
+      new Map([['acp-cursor', binding(async () => { runs += 1; return { frames: [], end: { kind: 'completed' } } })]]),
       { produce: () => [], write: () => undefined, positionOf: () => ({ turn: 1, step: 1 }) },
     )
     const host = agent as unknown as { step(d: StepDecisionLike): Promise<unknown> }
@@ -244,11 +244,11 @@ describe('installAcpDispatch', () => {
     // Content numbered differently from the boundaries is grouped under a step
     // the view never saw start, and dropped: the session would look answered
     // while showing nothing. Refusing is the honest failure.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const ran: StepDecisionLike[] = []
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async decision => { ran.push(decision); return { frames: [], end: { kind: 'completed' } } })]]),
+      new Map([['acp-cursor', binding(async decision => { ran.push(decision); return { frames: [], end: { kind: 'completed' } } })]]),
       { produce: () => [], write: () => undefined, positionOf: () => undefined },
     )
     await expect(
@@ -261,12 +261,12 @@ describe('installAcpDispatch', () => {
     // The conversation view folds content under `${turn}:${step}` and only
     // starts a node from the step's own start event — the numbers have to be
     // the loop's, everywhere.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const positions: string[] = []
     let streamPosition: string | undefined
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async (_decision, turn) => {
+      new Map([['acp-cursor', binding(async (_decision, turn) => {
         turn.openStream?.()
         const result = { frames: [], end: { kind: 'completed' as const } }
         turn.write(turn.produce(result))
@@ -294,11 +294,11 @@ describe('installAcpDispatch', () => {
     // They are the turn's input, committed the way the native step commits
     // them; a refusal later in the step must still leave the question on the
     // record.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const seen: Array<{ phase: string; types: readonly string[] }> = []
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async (_decision, turn) => {
+      new Map([['acp-cursor', binding(async (_decision, turn) => {
         seen.push({ phase: 'run', types: [] })
         const result = { frames: [], end: { kind: 'completed' as const } }
         turn.write(turn.produce(result))
@@ -358,11 +358,11 @@ describe('installAcpDispatch', () => {
     ] as const
 
     for (const testCase of cases) {
-      const agent = new FakeAgent('acp-grok')
+      const agent = new FakeAgent('acp-cursor')
       const written: unknown[] = []
       installAcpDispatch(
         agent,
-        new Map([['acp-grok', binding()]]),
+        new Map([['acp-cursor', binding()]]),
         {
           produce: () => [],
           write: events => {
@@ -383,12 +383,12 @@ describe('installAcpDispatch', () => {
   it('refuses the turn when the model decision says so, after committing the input', async () => {
     // The session's picker named a model this preset does not serve; answering
     // anyway would put one agent's words under another model's name.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const ran: StepDecisionLike[] = []
     const written: string[] = []
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async decision => { ran.push(decision); return { frames: [], end: { kind: 'completed' } } })]]),
+      new Map([['acp-cursor', binding(async decision => { ran.push(decision); return { frames: [], end: { kind: 'completed' } } })]]),
       {
         produce: () => [],
         write: events => { written.push(...events.map(event => event.type)); return 1 },
@@ -406,11 +406,11 @@ describe('installAcpDispatch', () => {
   it('hands a chosen model to the turn', async () => {
     // A selection this preset serves rides the turn as its modelId, outranking
     // the preset's configured default.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     let used: string | undefined
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async (_decision, turn) => {
+      new Map([['acp-cursor', binding(async (_decision, turn) => {
         used = turn.modelId
         return { frames: [], end: { kind: 'completed' } }
       })]]),
@@ -418,11 +418,11 @@ describe('installAcpDispatch', () => {
         produce: () => [],
         write: () => undefined,
         positionOf: () => ({ turn: 1, step: 1 }),
-        turnModel: () => ({ kind: 'own', modelId: 'grok-4.6' }),
+        turnModel: () => ({ kind: 'own', modelId: 'cursor-4.6' }),
       },
     )
     await (agent as unknown as { step(d: StepDecisionLike): Promise<unknown> }).step(DECISION)
-    expect(used).toBe('grok-4.6')
+    expect(used).toBe('cursor-4.6')
   })
 
   it('ends a redirected turn pointing at the new session, without recording the question here', async () => {
@@ -431,19 +431,19 @@ describe('installAcpDispatch', () => {
     // put one question in two conversations' hands. The turn ends by naming
     // where the conversation went — returned to the loop as the turn's ending,
     // not thrown, so the client renders a handover and not a failure.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const ran: StepDecisionLike[] = []
     const written: string[] = []
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async decision => { ran.push(decision); return { frames: [], end: { kind: 'completed' } } })]]),
+      new Map([['acp-cursor', binding(async decision => { ran.push(decision); return { frames: [], end: { kind: 'completed' } } })]]),
       {
         produce: () => [],
         write: events => { written.push(...events.map(event => event.type)); return 1 },
         positionOf: () => ({ turn: 1, step: 1 }),
         turnModel: async () => ({
           kind: 'redirected',
-          target: 'acp-codex',
+          target: 'acp-qoder',
           sessionId: 'n1',
           note: '已切到新会话 n1，请到那里继续',
         }),
@@ -452,7 +452,7 @@ describe('installAcpDispatch', () => {
     const ended = await (agent as unknown as { step(d: StepDecisionLike): Promise<unknown> }).step(DECISION)
     expect(ended).toEqual({
       kind: 'agent-switch/handover',
-      target: 'acp-codex',
+      target: 'acp-qoder',
       sessionId: 'n1',
       note: '已切到新会话 n1，请到那里继续',
     })
@@ -481,12 +481,12 @@ describe('installAcpDispatch — runSteps 按段迭代', () => {
     // calls. The first call owns the turn-level duties — the model decision and
     // the user's messages on the log — and must already be past them when the
     // segment runner is asked for its first segment.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const order: string[] = []
     const firsts: boolean[] = []
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', stepsBinding(async (_decision, _turn, at) => {
+      new Map([['acp-cursor', stepsBinding(async (_decision, _turn, at) => {
         order.push(`steps(first:${at.first})`)
         firsts.push(at.first)
         return null
@@ -508,13 +508,13 @@ describe('installAcpDispatch — runSteps 按段迭代', () => {
     // A segment returning null makes the loop call again. The continuation is
     // not a new turn: the question is already on the log and the model already
     // decided, and redoing either would put one question in the record twice.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const firsts: boolean[] = []
     let modelAsked = 0
     let userWrites = 0
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', stepsBinding(async (_decision, _turn, at) => {
+      new Map([['acp-cursor', stepsBinding(async (_decision, _turn, at) => {
         firsts.push(at.first)
         return null
       })]]),
@@ -537,14 +537,14 @@ describe('installAcpDispatch — runSteps 按段迭代', () => {
     // The end reason is the turn's last word: after it, the next step call is a
     // NEW external turn and must carry the duties — and the end reason itself
     // reaches the loop unchanged, as the step's own answer.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const firsts: boolean[] = []
     let modelAsked = 0
     let userWrites = 0
     let turnNo = 1
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', stepsBinding(async (_decision, _turn, at) => {
+      new Map([['acp-cursor', stepsBinding(async (_decision, _turn, at) => {
         firsts.push(at.first)
         return at.first ? null : { kind: 'completed' }
       })]]),
@@ -569,13 +569,13 @@ describe('installAcpDispatch — runSteps 按段迭代', () => {
     // The loop appends fresh boundaries before every continuation call, and the
     // view drops content whose numbers match no step — the second segment must
     // not write under the first one's numbers.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const stepPositions: string[] = []
     const producePositions: string[] = []
     let stepNo = 0
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', stepsBinding(async (_decision, turn) => {
+      new Map([['acp-cursor', stepsBinding(async (_decision, turn) => {
         const at = turn.position ?? { turn: 0, step: 0 }
         stepPositions.push(`${at.turn}:${at.step}`)
         turn.write(turn.produce({ frames: [], end: { kind: 'completed' } }))
@@ -600,13 +600,13 @@ describe('installAcpDispatch — runSteps 按段迭代', () => {
   it('keeps the single-step run path for a binding without runSteps', async () => {
     // A binding that cannot segment (a test stub, a preset not yet segmented)
     // must behave exactly as before: every step call carries the whole turn.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     let runs = 0
     let modelAsked = 0
     let userWrites = 0
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', binding(async () => {
+      new Map([['acp-cursor', binding(async () => {
         runs += 1
         return { frames: [], end: { kind: 'completed' } }
       })]]),
@@ -630,13 +630,13 @@ describe('installAcpDispatch — runSteps 按段迭代', () => {
     // wait for — so the failure must clear the in-turn state the same way an
     // end reason does, or the next turn would be mistaken for a continuation
     // and lose its question and model decision.
-    const agent = new FakeAgent('acp-grok')
+    const agent = new FakeAgent('acp-cursor')
     const firsts: boolean[] = []
     let modelAsked = 0
     let calls = 0
     installAcpDispatch(
       agent,
-      new Map([['acp-grok', stepsBinding(async (_decision, _turn, at) => {
+      new Map([['acp-cursor', stepsBinding(async (_decision, _turn, at) => {
         firsts.push(at.first)
         calls += 1
         if (calls === 1) throw new Error('segment blew up')

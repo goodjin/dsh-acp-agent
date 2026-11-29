@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest'
 import type { ReactElement } from 'react'
 // 只 import 不依赖 primitives 的两个模块：quota-pill.ts 会拉进浏览器专用依赖，
 // 在 node 里装不上（它自己也没有客户端单测）。纯逻辑与画法都在 quota-login.ts 里。
-import { createQuotaPoller, GLM_QUOTA_PILL_SPEC } from '../src/client/quota-pill.ts'
+import { CLAUDE_QUOTA_PILL_SPEC, createQuotaPoller } from '../src/client/quota-pill.ts'
 import { loginChipOf, loginOfferOfBody, sameLoginOffer } from '../src/client/quota-login.ts'
 import type { QuotaLoginOffer } from '../src/client/quota-login.ts'
 import { routeQuotaFetcher } from '../src/client/quota-pill.ts'
@@ -57,7 +57,7 @@ function bodyFetcher(body: unknown): typeof fetch {
 
 describe('宿主应答里的授权信息', () => {
   it('needsLogin + login 折成 QuotaAnswer.login', async () => {
-    const fetchQuota = routeQuotaFetcher(bodyFetcher({ ok: false, error: '登录过期', needsLogin: true, login: OFFER }))
+    const fetchQuota = routeQuotaFetcher('/acp-agent/claude/quota', bodyFetcher({ ok: false, error: '登录过期', needsLogin: true, login: OFFER }))
     const answer = await fetchQuota()
     expect(answer.ok).toBe(false)
     expect(answer.ok === false ? answer.login : undefined).toEqual(OFFER)
@@ -70,7 +70,7 @@ describe('宿主应答里的授权信息', () => {
   })
 
   it('没有 needsLogin 时不带 login（普通故障不冒充「该去授权」）', async () => {
-    const fetchQuota = routeQuotaFetcher(bodyFetcher({ ok: false, error: 'socket hang up' }))
+    const fetchQuota = routeQuotaFetcher('/acp-agent/claude/quota', bodyFetcher({ ok: false, error: 'socket hang up' }))
     const answer = await fetchQuota()
     expect(answer.ok === false ? answer.login : 'n/a').toBeUndefined()
   })
@@ -114,7 +114,7 @@ describe('轮询器把授权信息带出来', () => {
 })
 
 describe('那一枚的画法', () => {
-  const chip = loginChipOf(OFFER, (key: string) => `T:${key}`, GLM_QUOTA_PILL_SPEC)
+  const chip = loginChipOf(OFFER, (key: string) => `T:${key}`, CLAUDE_QUOTA_PILL_SPEC)
 
   it('链接指向授权地址，新窗口打开、带 noopener', () => {
     const link = find(chip, props => props['data-quota-login-link'] !== undefined)
@@ -131,7 +131,7 @@ describe('那一枚的画法', () => {
   })
 
   it('没有授权码时不画那一段', () => {
-    const bare = loginChipOf({ url: OFFER.url }, (key: string) => key, GLM_QUOTA_PILL_SPEC)
+    const bare = loginChipOf({ url: OFFER.url }, (key: string) => key, CLAUDE_QUOTA_PILL_SPEC)
     expect(find(bare, props => props['data-quota-login-code'] !== undefined)).toBeUndefined()
   })
 })

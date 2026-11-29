@@ -28,7 +28,6 @@ const REFRESH_KEYS = [
   'acpVisibility.refresh.named',
   'acpVisibility.refresh.refreshing',
   'acpVisibility.refresh.upstream',
-  'acpVisibility.refresh.familyWindow',
   'acpVisibility.refresh.unverified',
   'acpVisibility.refresh.reread',
   'acpVisibility.refresh.codexHint',
@@ -67,12 +66,12 @@ describe('接线：applyAcpPlugin 登记刷新器', () => {
     const context = {
       on: () => { return () => {} },
     } as unknown as AcpPluginContext
-    await applyAcpPlugin(context, 'acp-grok', {
-      agent: 'grok',
-      command: '/Users/good/.local/bin/grok',
-      models: [{ id: 'grok-4.7', name: 'Grok 4.7', contextWindow: 1100000 }],
+    await applyAcpPlugin(context, 'acp-cursor', {
+      agent: 'cursor',
+      command: '/Users/good/.local/bin/cursor-agent',
+      models: [{ id: 'cursor-4.7', name: 'Cursor 4.7', contextWindow: 1100000 }],
     }, { install: () => {} })
-    expect(modelRefresherOf('acp-grok')).toBeDefined()
+    expect(modelRefresherOf('acp-cursor')).toBeDefined()
   })
 
   it('claude 行的刷新器可直接调：如实回「已重读」，不写账本', async () => {
@@ -112,15 +111,14 @@ describe('文案：八种界面语言都带全刷新键', () => {
 
 describe('折文案：应答形状 → 一句话', () => {
   it('upstream：总数与新增，附窗口说明', () => {
-    const reply: ModelRefreshReply = { ok: true, kind: 'upstream', total: 13, added: 10, familyWindow: 6, unverifiedWindow: 4 }
+    const reply: ModelRefreshReply = { ok: true, kind: 'upstream', total: 13, added: 10, unverifiedWindow: 4 }
     const line = refreshMessage(reply, fallbackT)
     expect(line).toContain('已刷新：13 个模型（新增 10 个）')
-    expect(line).toContain('6 个新增模型的上下文窗口沿用同族声明值')
     expect(line).toContain('4 个模型未验证上下文窗口')
   })
 
   it('upstream：没有新增就没有窗口注脚', () => {
-    const line = refreshMessage({ ok: true, kind: 'upstream', total: 4, added: 0, familyWindow: 0, unverifiedWindow: 0 }, fallbackT)
+    const line = refreshMessage({ ok: true, kind: 'upstream', total: 4, added: 0, unverifiedWindow: 0 }, fallbackT)
     expect(line).toBe('已刷新：4 个模型（新增 0 个）。')
   })
 
@@ -173,26 +171,26 @@ describe('浏览器取数：坏情况都折成 ok:false，从不 reject', () => 
     const calls: { url: string; init?: RequestInit }[] = []
     const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
       calls.push({ url: String(url), init })
-      return new Response(JSON.stringify({ ok: true, kind: 'upstream', total: 13, added: 10, familyWindow: 6, unverifiedWindow: 4 }), { status: 200 })
+      return new Response(JSON.stringify({ ok: true, kind: 'upstream', total: 13, added: 10, unverifiedWindow: 4 }), { status: 200 })
     }) as typeof fetch
-    const reply = await requestModelRefresh(fetchImpl, 'grok')
+    const reply = await requestModelRefresh(fetchImpl, 'cursor')
     expect(calls[0]?.url).toBe('/acp-agent/models/refresh')
     expect(calls[0]?.init?.method).toBe('POST')
-    expect(String((calls[0]?.init?.body as BodyInit))).toBe(JSON.stringify({ preset: 'grok' }))
-    expect(reply).toEqual({ ok: true, kind: 'upstream', total: 13, added: 10, familyWindow: 6, unverifiedWindow: 4 })
+    expect(String((calls[0]?.init?.body as BodyInit))).toBe(JSON.stringify({ preset: 'cursor' }))
+    expect(reply).toEqual({ ok: true, kind: 'upstream', total: 13, added: 10, unverifiedWindow: 4 })
   })
 
   it('网络异常 / 非 JSON / 怪形状 / busy 都落 ok:false', async () => {
     const boom = (async () => { throw new Error('network gone') }) as unknown as typeof fetch
-    expect(await requestModelRefresh(boom, 'grok')).toEqual({ ok: false, error: 'network gone' })
+    expect(await requestModelRefresh(boom, 'cursor')).toEqual({ ok: false, error: 'network gone' })
     const noJson = (async () => new Response('<html>', { status: 502 })) as unknown as typeof fetch
-    const noJsonReply = await requestModelRefresh(noJson, 'grok')
+    const noJsonReply = await requestModelRefresh(noJson, 'cursor')
     expect(noJsonReply.ok).toBe(false)
     expect((noJsonReply as { error: string }).error).toContain('502')
     const weird = (async () => new Response(JSON.stringify({ hello: 1 }), { status: 200 })) as unknown as typeof fetch
-    expect((await requestModelRefresh(weird, 'grok')).ok).toBe(false)
+    expect((await requestModelRefresh(weird, 'cursor')).ok).toBe(false)
     const busy = (async () => new Response(JSON.stringify({ ok: false, code: 'busy', error: 'running' }), { status: 200 })) as typeof fetch
-    expect(await requestModelRefresh(busy, 'grok')).toEqual({ ok: false, code: 'busy', error: 'running' })
+    expect(await requestModelRefresh(busy, 'cursor')).toEqual({ ok: false, code: 'busy', error: 'running' })
   })
 })
 

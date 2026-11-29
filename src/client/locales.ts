@@ -15,15 +15,10 @@ export type ClientLocaleKey =
   | 'lostInput.resend' | 'lostInput.sending' | 'lostInput.sent' | 'lostInput.failed'
   | 'lostInput.attachments' | 'lostInput.emptyText'
   | 'quota.fiveHour.label' | 'quota.weekly.label'
-  | 'quota.fiveHour.title' | 'quota.weekly.title' | 'quota.resetAt'
-  | 'quota.minimaxi.fiveHour.title' | 'quota.minimaxi.weekly.title'
-  | 'quota.minimaxi.unlimited' | 'quota.minimaxi.unlimitedTitle'
-  | 'quota.minimaxi.credit' | 'quota.minimaxi.creditTitle'
-  | 'quota.codex.window.title' | 'quota.codex.credit' | 'quota.codex.creditTitle'
+  | 'quota.resetAt'
   | 'quota.claude.fiveHour.title' | 'quota.claude.weekly.title'
   | 'quota.claude.credit' | 'quota.claude.creditTitle'
   | 'quota.deepseek.credit' | 'quota.deepseek.creditTitle'
-  | 'quota.grok.weekly.title' | 'quota.grok.weekly.title.tier'
   | 'quota.login.cta' | 'quota.login.code' | 'quota.login.title'
   | 'recovery.interrupted.note' | 'recovery.interrupted.expand'
   | 'acpVisibility.label' | 'acpVisibility.title' | 'acpVisibility.intro'
@@ -34,7 +29,7 @@ export type ClientLocaleKey =
   | 'acpVisibility.agentFailure'
   | 'acpVisibility.error.missing' | 'acpVisibility.error.shape' | 'acpVisibility.error.failed'
   | 'acpVisibility.refresh.button' | 'acpVisibility.refresh.named' | 'acpVisibility.refresh.refreshing'
-  | 'acpVisibility.refresh.upstream' | 'acpVisibility.refresh.familyWindow' | 'acpVisibility.refresh.unverified'
+  | 'acpVisibility.refresh.upstream' | 'acpVisibility.refresh.unverified'
   | 'acpVisibility.refresh.reread' | 'acpVisibility.refresh.codexHint' | 'acpVisibility.refresh.busy'
   | 'acpVisibility.refresh.failed' | 'acpVisibility.refresh.qoderHint' | 'acpVisibility.refresh.anotherPlugin'
   | 'acpVisibility.refresh.notLoggedIn' | 'acpVisibility.refresh.authFailed' | 'acpVisibility.refresh.emptyList'
@@ -75,25 +70,12 @@ export const zh: Record<ClientLocaleKey, string> = {
   'lostInput.emptyText': '（原请求没有文本）',
   'quota.fiveHour.label': '5小时 {percent}%',
   'quota.weekly.label': '周 {percent}%',
-  'quota.fiveHour.title': 'GLM 套餐 5 小时窗口：已用 {used} / {total}',
-  'quota.weekly.title': 'GLM 套餐周窗口：已用 {used} / {total}',
   'quota.resetAt': '，{reset} 重置',
-  'quota.minimaxi.fiveHour.title': 'MiniMax 套餐 5 小时窗口：剩余 {percent}%',
-  'quota.minimaxi.weekly.title': 'MiniMax 套餐周窗口：剩余 {percent}%',
-  'quota.minimaxi.unlimited': '不限',
-  'quota.minimaxi.unlimitedTitle': 'MiniMax 套餐窗口：不限',
-  'quota.minimaxi.credit': '积分',
-  'quota.minimaxi.creditTitle': 'MiniMax 套餐剩余积分：{remaining}',
-  'quota.codex.window.title': 'Codex 套餐窗口：已用 {percent}%',
-  'quota.codex.credit': '积分',
-  'quota.codex.creditTitle': 'Codex 按量积分余额：{remaining}',
   'quota.claude.fiveHour.title': 'Claude 套餐 5 小时窗口：已用 {percent}%',
   'quota.claude.weekly.title': 'Claude 套餐 7 天窗口：已用 {percent}%',
   'quota.claude.credit': '按量',
   'quota.claude.creditTitle': 'Claude 按量已用：{used} / {limit}',
   'quota.deepseek.credit': '余额',
-  'quota.grok.weekly.title': 'Grok 周窗口：已用 {percent}%',
-  'quota.grok.weekly.title.tier': 'Grok（{tier}）周窗口：已用 {percent}%',
   'quota.deepseek.creditTitle': 'DeepSeek 账户余额 ¥{recharge}；赠送 ¥{bonus}{extra}',
   'quota.login.cta': '去授权',
   'quota.login.code': '授权码 {code}',
@@ -138,7 +120,6 @@ export const zh: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.named': '刷新 {name} 的模型列表',
   'acpVisibility.refresh.refreshing': '正在刷新模型列表……',
   'acpVisibility.refresh.upstream': '已刷新：{total} 个模型（新增 {added} 个）。',
-  'acpVisibility.refresh.familyWindow': '{count} 个新增模型的上下文窗口沿用同族声明值。',
   'acpVisibility.refresh.unverified': '{count} 个模型未验证上下文窗口。',
   'acpVisibility.refresh.reread': '已重读模型目录；该提供方暂不支持从上游拉取清单。',
   'acpVisibility.refresh.codexHint': 'Codex 的上游清单刷新在 dsh-codex 插件的设置段。',
@@ -185,25 +166,12 @@ export const en: Record<ClientLocaleKey, string> = {
   'lostInput.emptyText': '(the original request had no text)',
   'quota.fiveHour.label': '5h {percent}%',
   'quota.weekly.label': 'wk {percent}%',
-  'quota.fiveHour.title': 'GLM plan five-hour window: {used} / {total} used',
-  'quota.weekly.title': 'GLM plan weekly window: {used} / {total} used',
   'quota.resetAt': ', resets {reset}',
-  'quota.minimaxi.fiveHour.title': 'MiniMax plan five-hour window: {percent}% left',
-  'quota.minimaxi.weekly.title': 'MiniMax plan weekly window: {percent}% left',
-  'quota.minimaxi.unlimited': 'unlimited',
-  'quota.minimaxi.unlimitedTitle': 'MiniMax plan window: unlimited',
-  'quota.minimaxi.credit': 'credits',
-  'quota.minimaxi.creditTitle': 'MiniMax plan credits remaining: {remaining}',
-  'quota.codex.window.title': 'Codex plan window: {percent}% used',
-  'quota.codex.credit': 'credits',
-  'quota.codex.creditTitle': 'Codex credit balance: {remaining}',
   'quota.claude.fiveHour.title': 'Claude plan five-hour window: {percent}% used',
   'quota.claude.weekly.title': 'Claude plan 7-day window: {percent}% used',
   'quota.claude.credit': 'extra',
   'quota.claude.creditTitle': 'Claude extra usage: {used} / {limit}',
   'quota.deepseek.credit': 'Balance',
-  'quota.grok.weekly.title': 'Grok weekly window: {percent}% used',
-  'quota.grok.weekly.title.tier': 'Grok ({tier}) weekly window: {percent}% used',
   'quota.deepseek.creditTitle': 'DeepSeek account balance ¥{recharge}; bonus ¥{bonus}{extra}',
   'quota.login.cta': 'Authorize',
   'quota.login.code': 'code {code}',
@@ -248,7 +216,6 @@ export const en: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.named': 'Refresh the model list of {name}',
   'acpVisibility.refresh.refreshing': 'Refreshing the model list…',
   'acpVisibility.refresh.upstream': 'Refreshed: {total} models ({added} new).',
-  'acpVisibility.refresh.familyWindow': '{count} new models use the context window declared for their family.',
   'acpVisibility.refresh.unverified': '{count} models have no verified context window.',
   'acpVisibility.refresh.reread': 'The model catalog was re-read; this provider cannot fetch an upstream list yet.',
   'acpVisibility.refresh.codexHint': 'Codex’s upstream refresh lives in the dsh-codex plugin’s settings.',
@@ -295,7 +262,6 @@ export const ja: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.named': '{name} のモデルリストを更新',
   'acpVisibility.refresh.refreshing': 'モデルリストを更新中…',
   'acpVisibility.refresh.upstream': '更新しました：{total} 個のモデル（新規 {added} 個）。',
-  'acpVisibility.refresh.familyWindow': '新規 {count} 個のモデルは同族に宣言されたコンテキスト窓を使います。',
   'acpVisibility.refresh.unverified': '{count} 個のモデルはコンテキスト窓が未検証です。',
   'acpVisibility.refresh.reread': 'モデルカタログを再読み込みしました。このプロバイダーはまだ上流一覧の取得に対応していません。',
   'acpVisibility.refresh.codexHint': 'Codex の上流更新は dsh-codex プラグインの設定にあります。',
@@ -330,7 +296,6 @@ export const es: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.named': 'Actualizar la lista de modelos de {name}',
   'acpVisibility.refresh.refreshing': 'Actualizando la lista de modelos…',
   'acpVisibility.refresh.upstream': 'Actualizado: {total} modelos ({added} nuevos).',
-  'acpVisibility.refresh.familyWindow': '{count} modelos nuevos usan la ventana de contexto declarada para su familia.',
   'acpVisibility.refresh.unverified': '{count} modelos no tienen ventana de contexto verificada.',
   'acpVisibility.refresh.reread': 'Se volvió a leer el catálogo de modelos; este proveedor aún no puede obtener una lista del origen.',
   'acpVisibility.refresh.codexHint': 'La actualización de Codex está en los ajustes del complemento dsh-codex.',
@@ -365,7 +330,6 @@ export const fr: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.named': 'Actualiser la liste des modèles de {name}',
   'acpVisibility.refresh.refreshing': 'Actualisation de la liste des modèles…',
   'acpVisibility.refresh.upstream': 'Actualisé : {total} modèles ({added} nouveaux).',
-  'acpVisibility.refresh.familyWindow': '{count} nouveaux modèles utilisent la fenêtre de contexte déclarée pour leur famille.',
   'acpVisibility.refresh.unverified': '{count} modèles n’ont pas de fenêtre de contexte vérifiée.',
   'acpVisibility.refresh.reread': 'Le catalogue de modèles a été relu ; ce fournisseur ne peut pas encore récupérer de liste amont.',
   'acpVisibility.refresh.codexHint': 'La mise à jour amont de Codex se trouve dans les réglages du plugin dsh-codex.',
@@ -400,7 +364,6 @@ export const de: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.named': 'Modelliste von {name} aktualisieren',
   'acpVisibility.refresh.refreshing': 'Modelliste wird aktualisiert…',
   'acpVisibility.refresh.upstream': 'Aktualisiert: {total} Modelle ({added} neu).',
-  'acpVisibility.refresh.familyWindow': '{count} neue Modelle übernehmen das für ihre Familie deklarierte Kontextfenster.',
   'acpVisibility.refresh.unverified': '{count} Modelle haben kein verifiziertes Kontextfenster.',
   'acpVisibility.refresh.reread': 'Der Modellkatalog wurde neu gelesen; dieser Anbieter kann noch keine Upstream-Liste abrufen.',
   'acpVisibility.refresh.codexHint': 'Die Codex-Aktualisierung befindet sich in den Einstellungen des dsh-codex-Plugins.',
@@ -435,7 +398,6 @@ export const ru: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.named': 'Обновить список моделей {name}',
   'acpVisibility.refresh.refreshing': 'Обновление списка моделей…',
   'acpVisibility.refresh.upstream': 'Обновлено: моделей {total} (новых {added}).',
-  'acpVisibility.refresh.familyWindow': '{count} новых моделей используют окно контекста, заявленное для их семейства.',
   'acpVisibility.refresh.unverified': 'У {count} моделей не проверено окно контекста.',
   'acpVisibility.refresh.reread': 'Каталог моделей перечитан; этот поставщик пока не умеет получать список у вышестоящего сервиса.',
   'acpVisibility.refresh.codexHint': 'Обновление Codex находится в настройках плагина dsh-codex.',
@@ -470,7 +432,6 @@ export const pt: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.named': 'Atualizar a lista de modelos de {name}',
   'acpVisibility.refresh.refreshing': 'Atualizando a lista de modelos…',
   'acpVisibility.refresh.upstream': 'Atualizado: {total} modelos ({added} novos).',
-  'acpVisibility.refresh.familyWindow': '{count} modelos novos usam a janela de contexto declarada para a sua família.',
   'acpVisibility.refresh.unverified': '{count} modelos não têm janela de contexto verificada.',
   'acpVisibility.refresh.reread': 'O catálogo de modelos foi relido; este provedor ainda não consegue obter uma lista da origem.',
   'acpVisibility.refresh.codexHint': 'A atualização do Codex fica nas configurações do plugin dsh-codex.',

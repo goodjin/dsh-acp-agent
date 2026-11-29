@@ -61,7 +61,7 @@ function pendingOn(id: string, name: string, missing: string[]): LoaderEntryLike
   }
 }
 
-/** 全部 13 行都在、都挂上。 */
+/** 期望清单里的每一行都在、都挂上。 */
 function allMounted(): LoaderEntryLike[] {
   return EXPECTED_ROWS.map(row => mounted(row.id))
 }
@@ -80,13 +80,13 @@ describe('auditRows', () => {
 
   it('模块载入失败的行：failed，并带上重导入取回的原始错误', async () => {
     const rows = await auditRows(withRows({
-      'acp-agent-minimaxi-quota': failedImport(
-        'acp-agent-minimaxi-quota',
-        '@goodjin2/dsh-acp-agent/minimaxi-quota',
+      'acp-agent-claude-quota': failedImport(
+        'acp-agent-claude-quota',
+        '@goodjin2/dsh-acp-agent/claude-quota',
         'TypeScript parameter property is not supported in strip-only mode',
       ),
     }))
-    const row = rows.find(entry => entry.id === 'acp-agent-minimaxi-quota')
+    const row = rows.find(entry => entry.id === 'acp-agent-claude-quota')
     expect(row?.status).toBe('failed')
     expect(row?.detail).toContain('parameter property')
   })
@@ -102,20 +102,20 @@ describe('auditRows', () => {
 
   it('等依赖服务的行：pending，并点名缺哪个服务', async () => {
     const rows = await auditRows(withRows({
-      'acp-agent-zcode-quota': pendingOn(
-        'acp-agent-zcode-quota',
-        '@goodjin2/dsh-acp-agent/zcode-quota',
+      'acp-agent-claude-quota': pendingOn(
+        'acp-agent-claude-quota',
+        '@goodjin2/dsh-acp-agent/claude-quota',
         ['webServer'],
       ),
     }))
-    const row = rows.find(entry => entry.id === 'acp-agent-zcode-quota')
+    const row = rows.find(entry => entry.id === 'acp-agent-claude-quota')
     expect(row?.status).toBe('pending')
     expect(row?.detail).toContain('webServer')
   })
 
   it('树里根本没有的行：absent（装配的清单与树对不上）', async () => {
-    const rows = await auditRows(allMounted().filter(entry => entry.options.id !== 'acp-grok'))
-    const row = rows.find(entry => entry.id === 'acp-grok')
+    const rows = await auditRows(allMounted().filter(entry => entry.options.id !== 'acp-agent-claude-quota'))
+    const row = rows.find(entry => entry.id === 'acp-agent-claude-quota')
     expect(row?.status).toBe('absent')
   })
 
@@ -155,15 +155,15 @@ describe('summarizeAudit', () => {
 
   it('缺行时一行里点名缺哪几行、为什么缺', async () => {
     const line = summarizeAudit(await auditRows(withRows({
-      'acp-agent-minimaxi-quota': failedImport(
-        'acp-agent-minimaxi-quota',
-        '@goodjin2/dsh-acp-agent/minimaxi-quota',
+      'acp-agent-claude-quota': failedImport(
+        'acp-agent-claude-quota',
+        '@goodjin2/dsh-acp-agent/claude-quota',
         'TypeScript parameter property is not supported in strip-only mode',
       ),
-      'acp-minimax': { options: { id: 'acp-minimax', name: '@deepseek-ai/dsh-agent-preset' } },
+      'acp-cursor': { options: { id: 'acp-cursor', name: '@deepseek-ai/dsh-agent-preset' } },
     })))
-    expect(line).toContain('acp-agent-minimaxi-quota')
-    expect(line).toContain('acp-minimax')
+    expect(line).toContain('acp-agent-claude-quota')
+    expect(line).toContain('acp-cursor')
     expect(line).toContain('parameter property')
     expect(line).not.toContain('\n')
   })
@@ -189,7 +189,7 @@ describe('healthPayload', () => {
   })
 
   it('有行没挂上：ok 为假，未挂载的数字对得上', async () => {
-    const payload = healthPayload(await auditRows(allMounted().filter(entry => entry.options.id !== 'acp-grok')))
+    const payload = healthPayload(await auditRows(allMounted().filter(entry => entry.options.id !== 'acp-agent-claude-quota')))
     expect(payload.ok).toBe(false)
     expect(payload.mounted).toBe(EXPECTED_ROWS.length - 1)
   })
@@ -275,17 +275,17 @@ describe('installHealth / apply', () => {
     try {
       const { ctx, warnings } = rig()
       const entries = [
-        ...allMounted().filter(entry => entry.options.id !== 'acp-agent-minimaxi-quota'),
+        ...allMounted().filter(entry => entry.options.id !== 'acp-agent-claude-quota'),
         failedImport(
-          'acp-agent-minimaxi-quota',
-          '@goodjin2/dsh-acp-agent/minimaxi-quota',
+          'acp-agent-claude-quota',
+          '@goodjin2/dsh-acp-agent/claude-quota',
           'TypeScript parameter property is not supported in strip-only mode',
         ),
       ]
       ;(ctx as unknown as { loader: { entries: () => LoaderEntryLike[] } }).loader = { entries: () => entries }
       installHealth(ctx, { schedule: run => run() })
       await flush()
-      expect(warnings.join('\n')).toContain('acp-agent-minimaxi-quota')
+      expect(warnings.join('\n')).toContain('acp-agent-claude-quota')
       expect(warnings.join('\n')).toContain('parameter property')
     } finally {
       stderr.mockRestore()

@@ -8,11 +8,9 @@
 
 import {
   AcpClient,
-  GrokServeTransport,
   StdioAcpTransport,
   TerminalService,
   WebSocketAcpTransport,
-  grokDialect,
   stdioArgsFor as acpStdioArgsFor,
   stdioEnvFor as acpStdioEnvFor,
 } from './index.ts'
@@ -27,9 +25,8 @@ import type {
   PermissionRequest,
 } from './index.ts'
 import { cwdForOpen } from './registry.ts'
-import { isModelBackedAgent } from './model-plugins.ts'
 import type { AcpPresetConfig, AcpSession, AcpSessionFactory, PresetConfig } from './registry.ts'
-import { codexProgressProbe, grokProgressProbe, qoderProgressProbe } from './agent-progress.ts'
+import { qoderProgressProbe } from './agent-progress.ts'
 import type { ProgressProbe } from './agent-progress.ts'
 import type { SharedAgent, OpenSessionOptions } from './registry.ts'
 import { AcpTurnRunner } from './runner.ts'
@@ -170,11 +167,9 @@ function delegationMcpServers(
 /**
  * 外部 agent 在回合中途长时间不吐 ACP 帧时，读它自己的日志判断是否还在
  * 干活（2026-10-27 codex 压缩上下文；2026-10-28 qoder 长工具执行——模型
- * 请求期间思考帧照常流，不发帧的是工具在跑的那段；同一天 grok 自动压缩
- * 上下文——它把压缩事件包在方言不收的私有方法里，帧里看不见）。
+ * 请求期间思考帧照常流，不发帧的是工具在跑的那段）。
  * 只给接了这种日志信号的 agent 接这层：codex 读 ~/.codex/logs_2.sqlite，
- * qoder 读 <config>/logs/sessions/.../segments/*.jsonl，grok 读
- * $GROK_HOME/sessions/<项目>/<sessionId>/updates.jsonl。别的 agent 没有
+ * qoder 读 <config>/logs/sessions/.../segments/*.jsonl。别的 agent 没有
  * 这个库，接上也只会是空操作。
  *
  * 开连接的两条路径（独占与共享）都用这一处选型：共享连接上探针按会话 id
@@ -182,11 +177,23 @@ function delegationMcpServers(
  */
 function progressProbeFor(agent: string | undefined): ProgressProbe | undefined {
   switch (agent) {
-    case 'codex': return codexProgressProbe()
     case 'qoder': return qoderProgressProbe()
-    case 'grok': return grokProgressProbe()
     default: return undefined
   }
+}
+
+/**
+ * 一个 agent 没有方言就是配置错了：用别人的方言会把字段读错。
+ *
+ * 装行时（plugin.ts）这类 preset 已经被留在原生 agent 上，走不到这里；真走到
+ * 就说明配置与装行不一致——直接说清是谁缺方言，不拿别人的方言顶上。
+ */
+function dialectOf(presetId: string, agent: string | undefined): AcpDialect {
+  const dialect = DIALECTS[agent ?? '']
+  if (dialect === undefined) {
+    throw new Error(`acp dispatch: preset ${presetId} has no dialect for agent ${String(agent)}`)
+  }
+  return dialect
 }
 
 /**
@@ -253,12 +260,6 @@ export function makeSessionFactory(config: PresetConfig, deps: FactoryDeps): Acp
     open: async (presetId, options): Promise<AcpSession> => {
       const preset = config.presets[presetId]
       if (preset === undefined) throw new Error(`acp dispatch: no preset named ${presetId}`)
-      // 模型行在 DSH 自己的循环里回答，不是要被拉起的进程。名单只有一处
-      // （model-plugins 的那张表）——在第二个地方列一遍，就会有一行漏掉，
-      // 漏掉的那行会真的去 spawn 一个空命令，报错还看不懂。
-      if (isModelBackedAgent(preset.agent)) {
-        throw new Error(`${String(preset.agent)} answers as a model inside the native loop; it is not opened as an ACP session`)
-      }
       // Refuse before any child starts. An omitted directory would otherwise
       // inherit this process's directory, which is not the session's workspace.
       const cwd = cwdForOpen(options.cwd)
@@ -267,31 +268,25 @@ export function makeSessionFactory(config: PresetConfig, deps: FactoryDeps): Acp
       // that make the CLI refuse to start headless; the helper strips them for
       // that agent and returns undefined (inherit) for the rest.
       const childEnv = acpStdioEnvFor(preset.agent)
-      // grok is reached over a `grok agent serve` WebSocket this transport starts
-      // and owns (random port + secret, ready-wait, kill on close) — unlike the
-      // stdio agents, whose command spawns itself. A preset that names a static
-      // url keeps the plain WebSocket path; tests inject their own transport.
+      // A preset that names a static url speaks ACP over a WebSocket; the rest
+      // are stdio children whose command spawns themselves. Tests inject their
+      // own transport.
       const raw = deps.transport?.(preset) ?? (preset.url !== undefined
         ? new WebSocketAcpTransport({ url: preset.url })
-        : preset.agent === 'grok'
-          ? await GrokServeTransport.create({
-              command: preset.command ?? 'grok',
-              cwd,
-            })
-          : new StdioAcpTransport({
-              command: preset.command ?? '',
-              args: stdioArgsFor(preset),
-              cwd,
-              ...(childEnv === undefined ? {} : { env: childEnv }),
-            }))
+        : new StdioAcpTransport({
+          command: preset.command ?? '',
+          args: stdioArgsFor(preset),
+          cwd,
+          ...(childEnv === undefined ? {} : { env: childEnv }),
+        }))
       // The client and the registry's death watcher both listen; the fanout is
       // what lets them without one stealing the other's slot.
       const transport = new DeathFanoutTransport(raw)
 
-      const dialect = DIALECTS[preset.agent ?? ''] ?? grokDialect
+      const dialect = dialectOf(presetId, preset.agent)
       const client = new AcpClient(transport, dialect)
-      // grok delegates shell execution to the client. Without this the agent
-      // waits for a terminal that never appears, and the turn hangs silently.
+      // Some agents delegate shell execution to the client. Without this the
+      // agent waits for a terminal that never appears, and the turn hangs silently.
       const terminalService = new TerminalService()
       client.terminals = terminalService
       terminalService.onOutput = (terminalId, data) => {
@@ -404,31 +399,20 @@ export function makeSessionFactory(config: PresetConfig, deps: FactoryDeps): Acp
     openShared: async (presetId: string): Promise<SharedAgent> => {
       const preset = config.presets[presetId]
       if (preset === undefined) throw new Error(`acp dispatch: no preset named ${presetId}`)
-      // 模型行在 DSH 自己的循环里回答，不是要被拉起的进程。名单只有一处
-      // （model-plugins 的那张表）——在第二个地方列一遍，就会有一行漏掉，
-      // 漏掉的那行会真的去 spawn 一个空命令，报错还看不懂。
-      if (isModelBackedAgent(preset.agent)) {
-        throw new Error(`${String(preset.agent)} answers as a model inside the native loop; it is not opened as an ACP session`)
-      }
 
       // Spawn transport using a neutral cwd (session-specific cwd is set per session/new)
       const childEnv = acpStdioEnvFor(preset.agent)
       const raw = deps.transport?.(preset) ?? (preset.url !== undefined
         ? new WebSocketAcpTransport({ url: preset.url })
-        : preset.agent === 'grok'
-          ? await GrokServeTransport.create({
-              command: preset.command ?? 'grok',
-              cwd: process.cwd(),
-            })
-          : new StdioAcpTransport({
-              command: preset.command ?? '',
-              args: stdioArgsFor(preset),
-              cwd: process.cwd(),
-              ...(childEnv === undefined ? {} : { env: childEnv }),
-            }))
+        : new StdioAcpTransport({
+          command: preset.command ?? '',
+          args: stdioArgsFor(preset),
+          cwd: process.cwd(),
+          ...(childEnv === undefined ? {} : { env: childEnv }),
+        }))
       const transport = new DeathFanoutTransport(raw)
 
-      const dialect = DIALECTS[preset.agent ?? ''] ?? grokDialect
+      const dialect = dialectOf(presetId, preset.agent)
       const client = new AcpClient(transport, dialect)
       const terminalService = new TerminalService()
       client.terminals = terminalService

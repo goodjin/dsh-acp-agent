@@ -12,19 +12,19 @@
 
 import { describe, expect, it } from 'vitest'
 import { catalogAdapter, providerRoute } from '../src/catalog.ts'
-import { grokDialect } from '../src/index.ts'
+import { qoderDialect } from '../src/index.ts'
 import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
   presets: {
-    'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419', model: 'grok-4.7' },
+    'acp-qoder': { agent: 'qoder', url: 'ws://127.0.0.1:2419', model: 'qoder-max' },
   },
 }
 
-const modelsOf = () => [{ id: 'grok-4.7', name: 'Grok 4.7' }]
+const modelsOf = () => [{ id: 'qoder-max', name: 'GPT-6-Astra' }]
 
 /** The adapter as the host sees it: the object it registered. */
-const adapter = catalogAdapter(CONFIG, { modelsOf, dialectOf: () => grokDialect })
+const adapter = catalogAdapter(CONFIG, { modelsOf, dialectOf: () => qoderDialect })
 
 /** The methods the host calls without asking whether they exist. */
 const HOST_CALLED = [
@@ -46,41 +46,28 @@ describe('acp 目录适配器与宿主的契约', () => {
 
   it('图像计价：本路由不声明（undefined 即「没有」，宿主据此用自己的中性估算）', () => {
     const pricing = (adapter as unknown as { imageRequestPricing: (p: string, m: string) => unknown })
-      .imageRequestPricing('acp:acp-grok', 'grok-4.7')
+      .imageRequestPricing('acp:acp-qoder', 'qoder-max')
     expect(pricing).toBeUndefined()
   })
 
   it('图像投影：沿用宿主默认——尺寸与字节上限原样交出去', () => {
     const target = (adapter as unknown as {
       imageRequestTarget: (p: string, m: string, image: unknown) => unknown
-    }).imageRequestTarget('acp:acp-grok', 'grok-4.7', { width: 640, height: 480, bytes: 4096 })
+    }).imageRequestTarget('acp:acp-qoder', 'qoder-max', { width: 640, height: 480, bytes: 4096 })
     expect(target).toEqual({ width: 640, height: 480, maxBytes: 4096 })
   })
 })
 
-describe('模型行的重试策略', () => {
-  const ZCODE_CONFIG: PresetConfig = {
-    presets: { 'acp-zcode': { agent: 'zcode', models: [{ id: 'glm-5.3', name: 'GLM 5.3' }] } },
-  }
-  const DEPS = { modelsOf: () => [{ id: 'glm-5.3', name: 'GLM 5.3' }], dialectOf: () => undefined }
-  const zcodeAdapter = catalogAdapter(ZCODE_CONFIG, DEPS)
-  const externalAdapter = catalogAdapter({
+describe('重试策略', () => {
+  const DEPS = { modelsOf: () => [{ id: 'claude-opus-4', name: 'Claude Opus 4' }], dialectOf: () => undefined }
+  const adapter = catalogAdapter({
     presets: { 'acp-claude': { agent: 'claude', command: 'claude-agent-acp' } },
   }, DEPS)
 
-  it('zcode 路由交出有界策略：SERVER/TRANSPORT/TIMEOUT/RATE_LIMIT 可重试，5s 起步 4 次封顶', () => {
-    const policy = zcodeAdapter.providerRetryPolicy(providerRoute('acp-zcode'))
-    expect(policy).toEqual({
-      mode: 'normal',
-      maxRetries: 4,
-      retryableCodes: ['SERVER', 'TRANSPORT', 'TIMEOUT', 'RATE_LIMIT'],
-      initialDelayMs: 5_000,
-      maxDelayMs: 60_000,
-      jitterRatio: 0.1,
-    })
-  })
-
-  it('外部 agent 路由不交策略（undefined 即宿主默认）', () => {
-    expect(externalAdapter.providerRetryPolicy(providerRoute('acp-claude'))).toBeUndefined()
+  it('本仓没有自带重试策略的路由（undefined 即宿主默认）', () => {
+    // zcode 那条有界策略随模型行一起搬去 dsh-zcode；这里只剩外部 agent 行，
+    // 宿主默认就是它们的语义。方法本身仍在，因为宿主会无条件调用它。
+    expect(adapter.providerRetryPolicy(providerRoute('acp-claude'))).toBeUndefined()
+    expect(adapter.providerRetryPolicy(providerRoute('acp-nope'))).toBeUndefined()
   })
 })

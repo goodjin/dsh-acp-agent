@@ -8,7 +8,7 @@
  * the log instead of next to the call it answers. A history like that is
  * faithful to what happened and still unusable on the wire: the anthropic
  * messages format wants every tool_use answered by the tool_result blocks of
- * the very next user message, and MiniMax rejects such a request outright
+ * the very next user message, and some providers reject such a request outright
  * ("tool call result does not follow tool call").
  *
  * This re-pairs the history on the way out. The log is left alone: the session

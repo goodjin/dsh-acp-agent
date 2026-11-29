@@ -7,7 +7,7 @@
  * 2026-11-05 现场推翻了它：预设的 plugins 从「只有绑定行」变成「绑定行 + 四个
  * 工具行」之后，宿主不再把这几个预设的模型列进模型目录——进程型 agent 整组从
  * 选择器里消失（`/api/session/modelCatalog` 的 routableProviders 从 9 个掉到
- * 4 个，掉光的正好是 codex/claude/grok/cursor/qoder/豆包）。同一份代码、只把
+ * 4 个，掉光的正好是 codex/claude/cursor/qoder/豆包）。同一份代码、只把
  * 工具行去掉，9 个立刻全部回来；宿主侧没有任何报错、也没有 failure 条目，
  * 只是不再问这几个 provider 要模型。
  *
@@ -21,7 +21,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { isModelBackedAgent } from '../src/model-plugins.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const PATCH = readFileSync(`${ROOT}/cordis.patch.yml`, 'utf8')
@@ -48,13 +47,10 @@ function agentOf(preset: string): string | undefined {
 }
 
 /**
- * 走 ACP 的预设：绑定了 agent，且那个 agent 不是宿主内自己应答的模型行。
- * 判据取自 `isModelBackedAgent` 这一份清单，不在测试里另抄一遍。
+ * 走 ACP 的预设：绑定了 agent 的预设行（宿主内自己应答的模型行 zcode/minimax
+ * 已拆成独立仓，本仓不再有那类行）。
  */
-const ACP_PRESETS = PRESET_IDS.filter(id => {
-  const agent = agentOf(id)
-  return agent !== undefined && !isModelBackedAgent(agent)
-})
+const ACP_PRESETS = PRESET_IDS.filter(id => agentOf(id) !== undefined)
 
 /** 预设 plugins 清单里的行：10 空格缩进的 - id: 及随后的 12 空格 name:。
  *  更深的 models/efforts 条目（16 空格起）不会误匹配进来。 */
@@ -74,9 +70,10 @@ describe('ACP 预设的 plugins 清单', () => {
   it('现算出来的 ACP 预置名单不为空，且与已知的那几个对得上', () => {
     // 名单为空会让下面的 each 一条都不跑——「全绿」其实什么都没检查。
     // acp-qoder-cn 下线后（dsh-qodercn 直连行取代），ACP 预设从 6 条减到 5 条；
-    // 豆包（acp-doubao）下线后再减到 4 条（codex/claude/grok/cursor）。
-    expect(ACP_PRESETS.length).toBeGreaterThanOrEqual(4)
-    expect(ACP_PRESETS).toEqual(expect.arrayContaining(['acp-codex', 'acp-claude']))
+    // 豆包（acp-doubao）下线后再减到 4 条；grok 独立成插件后剩 3 条
+    // （codex/claude/cursor）；codex 也独立成插件后只剩 2 条（claude/cursor）。
+    expect(ACP_PRESETS.length).toBeGreaterThanOrEqual(2)
+    expect(ACP_PRESETS).toEqual(expect.arrayContaining(['acp-claude', 'acp-cursor']))
   })
 
   it.each(ACP_PRESETS)('%s 除了自己的绑定行不再挂别的插件', preset => {

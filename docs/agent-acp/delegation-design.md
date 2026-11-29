@@ -2,11 +2,13 @@
 
 > 核对时间：2026-11-05
 > 状态：已实现（通路、委派服务、真机探针均完成；装法见 §装法）
+> 变更（2026-11-29）：grok 已从本插件独立出去（自成一个插件，直连 HTTP），本仓不再有 grok 方言。下文 2026-11-05 的实测记录含 grok，保留作历史。
+> 变更（2026-11-29）：codex 同样已独立出去（直连 HTTP），本仓不再有 codex 方言，也不再有 `acp-codex` 预设行。下文 2026-11-05 的实测记录含 codex，保留作历史。
 > 涉及仓库：`@goodjin2/dsh-acp-agent`（通路）、`@goodjin2/dsh-superpowers`（委派实现）
 
 ## 一句话
 
-外部 agent（codex / claude / cursor / qoder / grok）想派子代理时，不再由它自己派，
+外部 agent（claude / cursor / qoder）想派子代理时，不再由它自己派，
 而是调我们挂上去的委派工具；委派由 DSH 侧执行，孩子在 DSH 里跑、用 DSH 的工具，
 模型与技能按 superpowers 的钉表解析。
 
@@ -51,12 +53,12 @@ ACP 协议里，客户端往 agent 提供模型的唯一入口是 `session/new` 
 本插件现在写死空数组：`src/runner.ts:2216`（`session/new`）与
 `src/runner.ts:2243`（`session/load` / `session/resume`）。
 
-五家的 MCP 能力（实测，见 `docs/agent-acp/README.md` 的能力表）：
+三家的 MCP 能力（实测，见 `docs/agent-acp/README.md` 的能力表）：
 
-| | grok | codex | claude | Cursor | Qoder |
-|---|---|---|---|---|---|
-| `mcpCapabilities.http` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `mcpCapabilities.sse` | ✅ | ❌ | ✅ | ✅ | ✅ |
+| | claude | Cursor | Qoder |
+|---|---|---|---|
+| `mcpCapabilities.http` | ✅ | ✅ | ✅ |
+| `mcpCapabilities.sse` | ✅ | ✅ | ✅ |
 
 规范另有一条：v1 要求**所有 agent 必须支持 stdio 传输**。覆盖面因此以 stdio 最广。
 
@@ -69,7 +71,7 @@ MCP 的关系里，agent 是 MCP 客户端，DSH 是服务端。stdio 传输由�
 
 **其二：DSH 侧起的孩子会被 ACP 行一起接管。**
 委派子代理走宿主标准通道，孩子继承父会话的预设组合，会话头里记着父会话的预设名
-（`acp-codex` 等）。ACP 行的接管判定读的就是这个预设名
+（`acp-claude` 等）。ACP 行的接管判定读的就是这个预设名
 （`src/dispatch.ts:310` 的 `presetIdOf`）。结果是我们辛苦在 DSH 里起的子代理，
 又被外部 agent 接管去驱动，工具又变回外部 agent 的。
 
@@ -91,14 +93,14 @@ superpowers 的钉表里多数技能指向 `acp:` 前缀路由。按「一张表
 
 ### 一个必须先解决的事实：孩子的工具从哪来
 
-孩子继承**父会话的预设组合**。ACP 预置（`acp-codex` 等）的插件清单只有绑定行
-（`cordis.patch.yml` 里 `acp-codex` / `acp-claude` / … 各自的 `plugins:` 只有一项），
+孩子继承**父会话的预设组合**。ACP 预置（`acp-claude` 等）的插件清单只有绑定行
+（`cordis.patch.yml` 里 `acp-claude` / `acp-cursor` / … 各自的 `plugins:` 只有一项），
 所以**只做继承**的话，这样起出来的孩子会拿到一张空工具表。
 
 **曾经尝试过、并且已经推翻的修法**：在 ACP 预置里补上 DSH 的常用工具行（bash、fs、
 fs-search、todo）。看起来无害——父会话的回合由外部 agent 驱动，DSH 的工具本来就用不上——
 但实测（2026-11-05）代价是致命的：预置的 `plugins` 一旦多挂插件，宿主就不再把这家的模型
-列进模型目录，codex/claude/grok/cursor/qoder/豆包**整组从模型选择器里消失**
+列进模型目录，claude/cursor/qoder/豆包**整组从模型选择器里消失**
 （`/api/session/modelCatalog` 的 `routableProviders` 从 9 个掉到 4 个），宿主侧不报错、
 也没有 failure 条目。所以这四行已经全部撤回，`tests/acp-preset-tools.spec.ts` 反过来
 钉住「预置里只许有绑定行」。
@@ -188,7 +190,7 @@ result: {
 **不用 web 服务器承载 MCP 本身**（不做 MCP-over-HTTP）：宿主只带 MCP 客户端
 （`dsh-mcp-client` 是连出去用的），服务端这一侧要自己实现；
 而我们只需要一个**回调**通道，HTTP exact 路由在本仓已有成熟用法
-（`src/zcode-quota.ts` 等配额路由）。
+（`src/usage-claude.ts` 等配额路由）。
 
 ## 失败与降级
 
@@ -203,7 +205,7 @@ result: {
 ## 分阶段
 
 **阶段 0：探针，不是功能。**
-挂一个只会报一个假工具的最小 stdio MCP 服务器，五家各跑一轮真机，看：
+挂一个只会报一个假工具的最小 stdio MCP 服务器，四家各跑一轮真机，看：
 
 1. 哪家会连（`initialize` 有没有回）；
 2. 哪家会列出工具（`tools/list` 有没有回）；
@@ -216,7 +218,7 @@ result: {
 
 **阶段 1：通路与委派实现。**
 桥接进程、宿主路由、委派服务、接管排除守卫。
-五家统一的一轮基建，先不追求 agent 会不会用。
+四家统一的一轮基建，先不追求 agent 会不会用。
 
 **阶段 2：软接管。**
 在发出去的 prompt 里加一句「需要子代理就调我们的委派工具，别用你自带的 Task/Agent 工具」。
@@ -224,8 +226,8 @@ result: {
 然后抓帧看各家选不选我们的工具。
 
 **阶段 3：逐家硬接管。**
-评估每家能不能关掉原生委派：codex 有 `collaboration_mode` 这个配置项可调，
-其余几家得各自试。这一阶段各家行为不同，逐家推进。
+评估每家能不能关掉原生委派：得各家自己试（已独立出去的 codex 当年有
+`collaboration_mode` 这个配置项可调）。这一阶段各家行为不同，逐家推进。
 
 ## 验证
 
@@ -247,7 +249,7 @@ result: {
 **开放问题**
 
 1. codex-acp 2.5.0 的 `sessionCapabilities` 里有 `systemPrompt`
-   （`docs/agent-acp/codex.md:122`）。若客户端真能设会话系统提示，
+   （历史记录：codex 已独立出去，那份文档不在本仓）。若客户端真能设会话系统提示，
    引导语就该走那里而不是拼进 prompt 文本——更干净，也不污染用户输入。
    阶段 0 顺带验。
 2. 委派子代理若自己又想委派，深度怎么算。宿主有 `delegationDepth` 机制，
@@ -302,5 +304,5 @@ cursor 明确指示下也不调，所以默认不开。
 - 不关闭任何一家的原生委派（阶段 3 之后再说）。
 - 不改 superpowers 现有的技能作用域决定。
 - 不新增第二张路由表。
-- 不把委派塞进 `zcode` / `minimax` 那两条模型插件路线——它们不走 ACP，
-  DSH 自己的循环已经在管它们的工具。
+- 不把委派塞进模型行那条路线（zcode / minimax 已拆成独立仓的模型行——它们不走 ACP，
+  DSH 自己的循环已经在管它们的工具）。
