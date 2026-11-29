@@ -5,7 +5,7 @@
  * `context.contextWindow`；拿不到就以 "no context capacity … configure
  * contextWindow on that adapter model" 失败，整个模型切换在压缩这一步被拒
  * （2026-11-07 现场：切到 zcode 的 GLM-5.3-Flash、切到 workbuddy 的
- * glm-5.3-flash，都是同一个错）。
+ * glm-5.3-flash，都是同一个错；zcode 那条已随模型行搬去独立仓）。
  *
  * 适配器层的行为已有 catalog-context-window.spec.ts 覆盖，但那一层只证明
  * 「清单里写了就交得出去」。清单本身漏写时，没有任何测试会红——codex / claude
@@ -90,8 +90,6 @@ function declaredModelsByRow(): Map<string, DeclaredModel[]> {
 const AGENT_ROWS = [
   'acp-claude',
   'acp-cursor',
-  'acp-zcode',
-  'acp-minimax',
 ] as const
 
 describe('声明清单的上下文窗口', () => {

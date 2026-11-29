@@ -247,8 +247,6 @@ function presetDisplayName(preset: string, agent: string | undefined): string {
   const labels: Readonly<Record<string, string>> = {
     claude: 'Claude',
     cursor: 'Cursor',
-    zcode: 'ZCode',
-    minimaxi: 'MiniMax',
   }
   const byAgent = agent === undefined ? undefined : labels[agent]
   return byAgent ?? preset.replace(/^acp-/, '')

@@ -3,24 +3,22 @@
 每个 agent 一份。写的是**怎么接上去**和**哪里会出错**，不是协议教程。
 
 > 变更（2026-11-29）：codex 已从本插件独立出去（自成一个插件，直连 HTTP），本仓不再有 codex 方言，也不再有 `acp-codex` 预设行与 codex 配额接口。下文 2026-09/10 的实测记录含 codex，保留作历史。
+>
+> 变更（2026-11-29）：GLM（zcode）与 minimaxi 两条模型行也已独立出去（`dsh-zcode` / `dsh-minimax`）。本仓不再有 `acp-zcode` / `acp-minimax` 预设行、两条配额行与两家的模型客户端；本目录下 zcode.md / minimaxi.md 已随代码一起删掉，这两家的接法见那两个仓库。
 
 | Agent | 状态 | 传输 | 文档 |
 |---|---|---|---|
 | **claude code** | ✅ 已实现，已实测 | stdio | [claude-code.md](./claude-code.md) |
 | **Cursor** | ✅ 已实现，已实测 | stdio | [cursor.md](./cursor.md) |
 | **Qoder** | ✅ 已实现，已实测 | stdio（`--acp`） | [qoder.md](./qoder.md) |
-| **zcode** | ✅ 模型插件 | 直连 GLM，不走 ACP | [zcode.md](./zcode.md) |
-| **minimaxi** | ✅ 模型插件，已实测 | 复用 MiniMax Code 登录，直连托管网关 | [minimaxi.md](./minimaxi.md) |
 
 三家共用的代码在本包根目录：传输、客户端、投影、审批桥接是共用的，**每个 agent 只提供一个 dialect**。
 
-> **zcode 与 minimaxi 不在下面的字段对照表里。** 它们是模型列表里单独的两组，不走 ACP，对话由 DSH 自己的循环处理。见 [zcode.md](./zcode.md) 与 [minimaxi.md](./minimaxi.md)。
->
-> 这两组贴着 ZCode 与 MiniMax Code 两个上游走（凭据、接口、模型清单、额度口径）。上游更新时如何判断要不要跟，见 [上游同步说明](../upstream-sync.zh.md)。
+> **zcode 与 minimaxi 已不在本仓**（两家的模型客户端、配额与签到都在 `dsh-zcode` / `dsh-minimax`）。它们不装成 ACP 行，而是自家插件里的模型行；本表的对照关系只覆盖走 ACP 的三家。
 
 ## 三家的字段差异对照
 
-差异都在「读哪个字段」，协议本身一致。这张表是分出 dialect 的全部理由。zcode 不是 ACP，不在表里。
+差异都在「读哪个字段」，协议本身一致。这张表是分出 dialect 的全部理由。
 
 | | claude | **Cursor** | **Qoder** |
 |---|---|---|---|
@@ -166,7 +164,7 @@ agent 可能发标准之外的方法，本项目的客户端对不认识的会�
 3. `src/spawn-args.ts` — 若二进制不是 ACP 服务本身，补启动参数；若 IDE 会注入影响无头启动的环境变量，补过滤规则（Qoder 两条都占了）
 4. preset 配置里声明 `agent` / `command`（或 `url`）
 5. **实测抓帧**，存进 `tests/fixtures/captured-frames.<name>.json`，补一份本文档式的说明
-6. 若目标只是一家模型、工具仍用 DSH：参照 zcode / minimaxi，做成模型插件，不要再包一层 ACP
+6. 若目标只是一家模型、工具仍用 DSH：参照 `dsh-zcode` / `dsh-minimax` 的做法，做成模型行，不要再包一层 ACP
 
 第 5 步不能省。三家的差异全都不是从代码或文档里能看出来的——claude 自己跟自己不一致，Cursor 的权限请求 id 是 0，Qoder 只把工具名放在 `_meta` 且登录后主动认证反而会挂——全是跑起来才看见的。
 

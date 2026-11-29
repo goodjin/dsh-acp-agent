@@ -21,7 +21,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { isModelBackedAgent } from '../src/model-plugins.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const PATCH = readFileSync(`${ROOT}/cordis.patch.yml`, 'utf8')
@@ -48,13 +47,10 @@ function agentOf(preset: string): string | undefined {
 }
 
 /**
- * 走 ACP 的预设：绑定了 agent，且那个 agent 不是宿主内自己应答的模型行。
- * 判据取自 `isModelBackedAgent` 这一份清单，不在测试里另抄一遍。
+ * 走 ACP 的预设：绑定了 agent 的预设行（宿主内自己应答的模型行 zcode/minimax
+ * 已拆成独立仓，本仓不再有那类行）。
  */
-const ACP_PRESETS = PRESET_IDS.filter(id => {
-  const agent = agentOf(id)
-  return agent !== undefined && !isModelBackedAgent(agent)
-})
+const ACP_PRESETS = PRESET_IDS.filter(id => agentOf(id) !== undefined)
 
 /** 预设 plugins 清单里的行：10 空格缩进的 - id: 及随后的 12 空格 name:。
  *  更深的 models/efforts 条目（16 空格起）不会误匹配进来。 */

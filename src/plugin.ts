@@ -38,7 +38,6 @@ import { followModelSelection, followPresetSelection } from './follow.ts'
 import { switchShared } from './switch-shared.ts'
 import { selectionOf } from './model-selection.ts'
 import type { CatalogDeps } from './catalog.ts'
-import { describeClaimedModels, isModelBackedAgent, modelPluginStream } from './model-plugins.ts'
 import { registerModelRefresher, refreshPresetModels } from './model-refresh.ts'
 import type { AcpPresetBinding } from './dispatch.ts'
 import type { AcpDialect, AcpTransport } from './index.ts'
@@ -256,12 +255,10 @@ export async function applyAcpPlugin(
     ...(deps.delegation === undefined ? {} : { delegation: deps.delegation }),
   })
   const dialect = factory.dialectFor(presetId, config)
-  // zcode is a model inside the native loop: it still registers, and it does
-  // not take the step over. An unknown agent is a configuration mistake, and
-  // taking those sessions over would hand them to a dialect that does not
-  // exist; better to leave them on the native agent, where they still work.
-  const modelBacked = isModelBackedAgent(config.agent)
-  if (dialect === undefined && !modelBacked) return
+  // An unknown agent is a configuration mistake, and taking those sessions over
+  // would hand them to a dialect that does not exist; better to leave them on
+  // the native agent, where they still work.
+  if (dialect === undefined) return
   // The models this preset offers the picker — the same list the host's model
   // selector reads, and the list the preset→model follow selects from.
   const pickerModels = modelsOfPreset(presets, factory, presetId)
@@ -327,16 +324,7 @@ export async function applyAcpPlugin(
     modelsOf: presetId => modelsOfPreset(presets, factory, presetId),
     runtimeModelsOf: presetId => runtimeModelReports.modelsOf(presetId),
     dialectOf: presetId => table.get(presetId)?.dialect,
-    modelStream: modelPluginStream(presets, {
-      onRuntimeModels: (presetId, models) => { runtimeModelReports.record(presetId, models) },
-    }),
   }
-  // Self-report: a model row that never got claimed still shows up in the picker,
-  // and the first symptom is an empty or stale answer at send time, long after
-  // startup. Naming the claimed rows here makes that a log question instead.
-  process.stderr.write(
-    `[acp-agent] model rows answered in place: ${describeClaimedModels(presets)}\n`,
-  )
   // A model request landing on one of these routes for a session this row does
   // not drive is answered in place: the gateway borrows the agent as a model,
   // keeps one external conversation per session, and its answer arrives as
@@ -434,10 +422,6 @@ export async function applyAcpPlugin(
     try {
       const agent = payload.agent as AgentLike
       if (presetIdOf(agent, deps.presetOf) !== presetId) return
-      if (modelBacked) {
-        void followPresetSelection(servicesOf(ctx), presetId, pickerModels, agentIdentifier(agent) ?? '?', agent, reportOf(deps))
-        return
-      }
       if (dialect === undefined) return
       const binding = table.get(presetId)
       if (binding === undefined) return
@@ -493,26 +477,19 @@ export async function applyAcpPlugin(
       const binding = table.get(presetId)
       const sessionId = sessionIdentifier(session)
       if (sessionId === undefined) return
-      if (!modelBacked && binding === undefined) return
+      if (binding === undefined) return
       const registry = ctx.get?.('agents')
       if (typeof registry !== 'object' || registry === null
         || typeof (registry as { get?: unknown }).get !== 'function') {
         // `select` resolves the agent before it can append the event, so a host
         // that could select at all always has the registry here. Silence would
         // make a takeover that never happens look exactly like one that did.
-        // A model plugin has no process to take over; it only aligns the picker.
-        if (!modelBacked) {
-          deps.report?.(`acp ${presetId}: preset selected for session ${sessionId} but this host exposes no agents registry — the takeover cannot reach the live agent`)
-        }
+        deps.report?.(`acp ${presetId}: preset selected for session ${sessionId} but this host exposes no agents registry — the takeover cannot reach the live agent`)
         return
       }
       const agent = liveAgentOf(registry, sessionId)
       // A cold session has no live agent, which is normal.
       if (agent === undefined) return
-      if (modelBacked) {
-        void followPresetSelection(servicesOf(ctx), presetId, pickerModels, sessionId, agent, reportOf(deps))
-        return
-      }
       if (dialect === undefined || binding === undefined) return
       if (holdsAcpDispatch(agent, binding)) return
       // 同 agent/created：受委派的孩子不被 ACP 行接管，预设改选也不例外。

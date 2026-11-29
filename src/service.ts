@@ -20,7 +20,6 @@ import type { ContentEvent } from './dispatch.ts'
 import { makeSessionFactory } from './factory.ts'
 import type { FactoryDeps } from './factory.ts'
 import { modelsOfPreset, registerCatalog, runtimeModels, runtimeModelsWithDeclaredWindows } from './catalog-registration.ts'
-import { modelPluginStream } from './model-plugins.ts'
 import { buildPresetTable, sessionsRegistry } from './registry.ts'
 import type { PresetConfig } from './registry.ts'
 
@@ -107,8 +106,5 @@ export async function attachAcpDispatch(
     modelsOf: presetId => modelsOfPreset(config, factory, presetId),
     runtimeModelsOf: presetId => runtimeModelReports.modelsOf(presetId),
     dialectOf: presetId => table.get(presetId)?.dialect,
-    modelStream: modelPluginStream(config, {
-      onRuntimeModels: (presetId, models) => { runtimeModelReports.record(presetId, models) },
-    }),
   })
 }

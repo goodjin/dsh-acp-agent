@@ -11,7 +11,6 @@
 import { catalogAdapter, providerRoute } from './catalog.ts'
 import type { CatalogDeps } from './catalog.ts'
 import type { AcpDialect } from './index.ts'
-import { isModelBackedAgent } from './model-plugins.ts'
 import type { AcpPresetConfig, PresetConfig } from './registry.ts'
 import { loadAllSelections } from './selection.ts'
 
@@ -163,12 +162,7 @@ export function modelsOfPreset(
   if (preset === undefined) return []
   const dialect = factory.dialectFor(presetId, preset)
   // Not ours, or an agent that publishes nothing: no models to advertise.
-  // A model row has no frame dialect of its own — it is answered inside the
-  // native loop — so the configured list is the catalog, and that is exactly
-  // what the picker offers. This has to read the same list the plugin gate
-  // reads; naming one member of it here is how a row ends up registered with
-  // an empty model list.
-  if (dialect === undefined && !isModelBackedAgent(preset.agent)) return []
+  if (dialect === undefined) return []
   return preset.models ?? []
 }
 

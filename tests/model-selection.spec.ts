@@ -143,10 +143,10 @@ describe('decideSelection', () => {
   })
 
   it('强度走会话级选项的 agent：选档后 modelId 仍是裸 id，不拼 [后缀]', () => {
-    // claude / zcode / minimax 的模型 id 本身不带强度，档位由 preset 声明、
-    // 通过 reasoningEffort 单独下发（claude 由 runner 写 session/set_config_option，
-    // zcode/minimax 直接读请求字段）。拼成 `opus[high]` 会被 agent 当成不存在的模型。
-    for (const presetId of ['acp-claude', 'acp-zcode', 'acp-minimax']) {
+    // claude 这类 agent 的模型 id 本身不带强度，档位由 preset 声明、通过
+    // reasoningEffort 单独下发（claude 由 runner 写 session/set_config_option）。
+    // 拼成 `opus[high]` 会被 agent 当成不存在的模型。
+    for (const presetId of ['acp-claude']) {
       const declared = { presetId, models: [{ id: 'some-model' }] }
       const decision = decideSelection(declared, {
         provider: `acp:${presetId}`,

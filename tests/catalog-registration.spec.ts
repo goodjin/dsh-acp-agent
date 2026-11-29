@@ -122,25 +122,10 @@ describe('attachAcpDispatch catalog wiring', () => {
   })
 })
 
-describe('没有传输方言的模型行', () => {
+describe('没有传输方言的行', () => {
   const noDialect = { dialectFor: () => undefined }
 
-  it('模型列表照配置给出——这一行没有子进程，配置里的就是它能答的模型', () => {
-    // 这一类行（zcode、minimaxi）由 DSH 自己的循环应答，没有帧方言。曾经这里
-    // 只认 zcode，于是 minimaxi 那一行挂上了、也注册了，模型选择器却是空的。
-    const config: PresetConfig = {
-      presets: {
-        'acp-minimaxi': {
-          agent: 'minimaxi',
-          models: [{ id: 'MiniMax-M3.1-Flash', name: 'M3.1 Flash' }, { id: 'MiniMax-M3', name: 'MiniMax M3' }],
-        },
-      },
-    }
-    expect(modelsOfPreset(config, noDialect, 'acp-minimaxi').map(model => model.id))
-      .toEqual(['MiniMax-M3.1-Flash', 'MiniMax-M3'])
-  })
-
-  it('真正的外部 agent 没有方言时仍然不公布模型', () => {
+  it('没有方言的行不公布模型（zcode/minimax 两条模型行已拆成独立仓，本仓不再有这类行）', () => {
     const config: PresetConfig = {
       presets: { 'acp-cursor': { agent: 'cursor', models: [{ id: 'cursor-4', name: 'cursor' }] } },
     }

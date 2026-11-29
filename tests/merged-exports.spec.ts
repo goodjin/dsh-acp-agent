@@ -2,30 +2,28 @@ import { describe, expect, it } from 'vitest'
 import * as acp from '../src/index.ts'
 
 describe('merged exports', () => {
-  it('exports zcode symbols', () => {
-    expect(typeof acp.decryptCredential).toBe('function')
-    expect(typeof acp.streamGlm).toBe('function')
-    expect(typeof acp.fetchCodingPlanQuota).toBe('function')
-    expect(typeof acp.BIGMODEL_CODING_PLAN_BASE).toBe('string')
+  it('exports the ACP surface', () => {
+    expect(typeof acp.AcpClient).toBe('function')
+    expect(typeof acp.projectTurn).toBe('function')
+    expect(typeof acp.installAcpDispatch).toBe('function')
   })
 
-  it('exports minimaxi symbols', () => {
-    expect(typeof acp.resolveCredential).toBe('function')
-    expect(typeof acp.streamMiniMax).toBe('function')
-    expect(typeof acp.fetchMiniMaxQuota).toBe('function')
-    expect(typeof acp.canDisableThinking).toBe('function')
+  it('exports the dialects this plugin still drives', () => {
+    expect(acp.claudeDialect).toBeDefined()
+    expect(acp.cursorDialect).toBeDefined()
+    expect(acp.qoderDialect).toBeDefined()
   })
 
-  it('disambiguates shared names with MiniMax prefix', () => {
-    expect(typeof acp.miniMaxBuildAnthropicBody).toBe('function')
-    expect(typeof acp.miniMaxReasoningFields).toBe('function')
-    expect(typeof acp.miniMaxMessagesUrl).toBe('function')
-    expect(typeof acp.defaultMaxTokens).toBe('function')
-  })
-
-  it('zcode exports remain un-prefixed', () => {
-    expect(typeof acp.buildAnthropicBody).toBe('function')
-    expect(typeof acp.reasoningFields).toBe('function')
-    expect(typeof acp.messagesUrl).toBe('function')
+  it('no model-row client is re-exported any more', () => {
+    // zcode / minimax 两条模型行已拆成独立仓（dsh-zcode / dsh-minimax）；本包若
+    // 还有一份同名导出，装回去就会双注册同一个 provider。
+    for (const name of [
+      'decryptCredential', 'streamGlm', 'fetchCodingPlanQuota', 'BIGMODEL_CODING_PLAN_BASE',
+      'buildAnthropicBody', 'reasoningFields', 'messagesUrl',
+      'resolveCredential', 'streamMiniMax', 'fetchMiniMaxQuota', 'canDisableThinking',
+      'miniMaxBuildAnthropicBody', 'miniMaxReasoningFields', 'miniMaxMessagesUrl', 'defaultMaxTokens',
+    ]) {
+      expect(name in acp, name).toBe(false)
+    }
   })
 })

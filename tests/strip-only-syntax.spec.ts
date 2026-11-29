@@ -7,8 +7,9 @@
  * `entry.fiber === undefined` 就跳过）于是看不到这个包——宿主半边与浏览器半边一起
  * 消失，界面上的表现是「设置里少一页、模型前缀没了」，日志里一个字都没有。
  *
- * 2026-11-03 现场：给 `MiniMaxLoginRequiredError` 写了 `constructor(readonly reason…)`，
- * 于是整个 acp-agent 没装上，屏蔽页与模型前缀同时不见。这条测试就是那道闸。
+ * 2026-11-03 现场：给 `MiniMaxLoginRequiredError`（那份文件现已随模型行搬去
+ * dsh-minimax）写了 `constructor(readonly reason…)`，于是整个 acp-agent 没装上，
+ * 屏蔽页与模型前缀同时不见。这条测试就是那道闸。
  *
  * 构建（tsc + tsdown）用的是真编译器，这类语法它当然接受；所以不能只靠类型检查。
  */

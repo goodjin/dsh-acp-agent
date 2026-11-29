@@ -81,7 +81,7 @@ export interface DelegationRouteContext {
  *   宁可委派不可用，也不让无令牌的回调凭空放行。
  */
 export function apply(ctx: DelegationRouteContext, config: DelegationRouteConfig = {}): void {
-  // 缓存在本次注册的闭包里：一次注册一份，重复注册不共享旧账（照 zcode 配额路由的写法）。
+  // 缓存在本次注册的闭包里：一次注册一份，重复注册不共享旧账（照配额路由的写法）。
   const cache = new Map<string, DelegationResult>()
   ctx.effect(
     () =>
@@ -290,7 +290,7 @@ function respondText(response: ServerResponse, status: number, body: string): vo
   response.end(body)
 }
 
-/** JSON 应答：no-store + 固定长度（照 zcode 配额路由的写法）。 */
+/** JSON 应答：no-store + 固定长度（照配额路由的写法）。 */
 function respondJson(response: ServerResponse, status: number, body: string): void {
   response.writeHead(status, {
     'content-type': 'application/json',

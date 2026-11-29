@@ -13,8 +13,7 @@
  * 配置值落在同一行上（`dsh --dump-config` 可见）。
  *
  * 这条路由必须是**原生**路由（宿主自己的 LLM 服务），不能是 ACP 行：ACP 的
- * 模型行（zcode/minimax）只在 preset 里注册，不在宿主的 llm 注册表里，宿主
- * 按 provider 找不到它们。
+ * 行只在 preset 里注册，不在宿主的 llm 注册表里，宿主按 provider 找不到它们。
  */
 
 import { readFileSync } from 'node:fs'

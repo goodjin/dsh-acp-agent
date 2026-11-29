@@ -1,8 +1,8 @@
 # @goodjin2/dsh-acp-agent 的挂载配置。
 #
-# 这是 ACP 接入层 + 模型客户端 + preset 框架的浏览器/宿主组合行。它把外部 agent
-# （claude/cursor/zcode/minimax/qoder 走 ACP，zcode/minimaxi 是模型插件）
-# 接进 DSH，并提供名册过滤器与各家配额胶囊后端。
+# 这是 ACP 接入层 + preset 框架的浏览器/宿主组合行。它把外部 agent
+# （claude/cursor 走 ACP）接进 DSH，并提供名册过滤器与各家配额胶囊后端。
+# zcode / minimax 两条模型行已拆成独立仓（dsh-zcode / dsh-minimax）。
 #
 # 历史上这些挂载行住在 threadharbor（@goodjin2/dsh-threadharbor）的
 # cordis.patch.yml 里。2026-11 调整边界：threadharbor 收敛为纯多主机插件
@@ -40,16 +40,6 @@
     # 新增 agent 只要打标记，不必改过滤器配置。内部 list() 仍不过滤。
     - id: acp-agent-roster-filter
       name: '@goodjin2/dsh-acp-agent/roster-filter'
-    # GLM 套餐限额接口：宿主解密本机 ZCode 登录密钥后问一次 Coding Plan 的
-    # monitor 地址，把 5 小时/周两个窗口的数字发回；浏览器侧输入框下方的
-    # 配额胶囊从这里读（密钥不出宿主进程，成功应答带 30 秒缓存）。
-    - id: acp-agent-zcode-quota
-      name: '@goodjin2/dsh-acp-agent/zcode-quota'
-    # MiniMax Token Plan 限额+积分接口：宿主用本机 MiniMax 登录令牌（签名查组与
-    # 积分 + 开放平台查两个窗口）问一次，把 5 小时/周/积分发回；与 GLM 那条同面，
-    # 浏览器侧给 MiniMax 模型画配额胶囊时读它（令牌不出宿主进程，30 秒缓存）。
-    - id: acp-agent-minimaxi-quota
-      name: '@goodjin2/dsh-acp-agent/minimaxi-quota'
     # Claude（Anthropic 官方订阅）额度接口：宿主读本机官方 OAuth 令牌（文件或
     # 钥匙串）问一次 oauth usage，把 5 小时/7 天两档发回；走中转站没登官方的
     # 机器上没有凭据，胶囊安静地不出现（上游接口自带 429 冷却，缓存 2 分钟）。
@@ -69,8 +59,7 @@
     # 模型清单刷新路由：设置段「提供方与模型」每个提供方行的「刷新模型列表」按钮
     # POST 到这里，宿主按 preset 转给该预置行自己登记的刷新器（同一份运行期清单
     # 账本，选择器下次读目录就是新的）。ACP agent 起一次短暂探针读自报清单
-    # （≤60 秒）；zcode 直问 Coding Plan 网关的 /v1/models 并按大小写无关合并进
-    # 声明清单；其余提供方如实回「已重读目录」（codex 的模型行已归 dsh-codex 插件，不在本仓）。
+    # （≤60 秒）；其余提供方如实回「已重读目录」（codex 的模型行已归 dsh-codex 插件，不在本仓）。
     # 同一提供方的并发刷新在这里折成 busy，不会起第二个探针进程或重复请求。
     - id: acp-agent-model-refresh
       name: '@goodjin2/dsh-acp-agent/model-refresh'
@@ -182,100 +171,6 @@
                 - id: claude-opus-5-5[context=300k,effort=medium,fast=false]
                   contextWindow: 1100000
                   name: claude-opus-5-5
-    - id: acp-zcode
-      name: '@deepseek-ai/dsh-agent-preset'
-      config:
-        id: acp-zcode
-        name: ZCode
-        order: 40
-        plugins:
-          - id: acp-zcode-binding
-            name: '@goodjin2/dsh-acp-agent'
-            config:
-              presetId: acp-zcode
-              agent: zcode
-              hideFromRoster: true
-              # zcode 是模型插件，不是 ACP 进程。本机 ZCode 登录密钥解密后，
-              # 对话按 Coding Plan 的地址发给 GLM；读文件、跑命令、审批、
-              # 取消和会话记录仍由 DSH 自己的循环处理。模型出现在列表的
-              # ZCode 这一组里。默认推理档是 high；选 none 会关掉思考。
-              # 国际站账号把 ZCODE_GLM_BASE_URL 设成
-              # https://api.z.ai/api/anthropic 。
-              # 强度档位：zcode 的思考档（none 关思考；low/high/max 是它接受的值）。
-              efforts:
-                - id: none
-                  name: None
-                - id: low
-                  name: Low
-                - id: high
-                  name: High
-                - id: max
-                  name: Max
-              models:
-                - id: GLM-5.3
-                  name: GLM 5.3
-                  description: GLM Coding Plan
-                  # 窗口来自 Z.AI 官方模型页（docs.z.ai/guides/llm/glm-5.3 等），
-                  # 三条都是 1M；宿主的上下文压缩要靠它，不写压缩会报
-                  # "no context capacity"（2026-11-07 现场）。
-                  contextWindow: 1000000
-                - id: GLM-5.3-Flash
-                  name: GLM 5.3-Flash
-                  description: GLM Coding Plan
-                  contextWindow: 1000000
-                - id: GLM-5.2
-                  name: GLM 5.2
-                  description: GLM Coding Plan
-                  contextWindow: 1000000
-    - id: acp-minimax
-      name: '@deepseek-ai/dsh-agent-preset'
-      config:
-        id: acp-minimax
-        name: MiniMax
-        order: 45
-        plugins:
-          - id: acp-minimax-binding
-            name: '@goodjin2/dsh-acp-agent'
-            config:
-              presetId: acp-minimax
-              agent: minimaxi
-              hideFromRoster: true
-              # minimaxi 是模型插件，不拉起任何进程。本机 MiniMax Code 的登录
-              # 凭据按官方那套路径与刷新逻辑读取（与桌面版共用同一个文件和同一把
-              # 锁），对话发给 MiniMax 的托管网关；区域从凭据所在目录读出，国内站
-              # 自动走 agent.minimax.cn。读文件、跑命令、审批、取消和会话记录仍由
-              # DSH 自己的循环处理。
-              #
-              # 没装或没登录 MiniMax Code 时，这一组模型发消息会直接失败并说明
-              # 去哪登录——本插件不另设密钥。
-              #
-              # 思考档位是 MiniMax 自己的 low/medium/high/xhigh/max；M3.1-Flash
-              # 关不掉思考，选 none 会被忽略（官方对 disabled 直接返回 2013）。
-              # 强度档位：minimax 的思考档（Flash 关不掉思考，所以不列 none）。
-              efforts:
-                - id: low
-                  name: Low
-                - id: medium
-                  name: Medium
-                - id: high
-                  name: High
-                - id: xhigh
-                  name: xHigh
-                - id: max
-                  name: Max
-              models:
-                - id: MiniMax-M3.1-Flash
-                  name: M3.1 Flash
-                  description: MiniMax Code 登录
-                  # 上下文窗口来自 MiniMax Code 自带清单（limit.context），
-                  # 宿主的上下文压缩要靠它；不写，切换模型在压缩这一步报
-                  # "no context capacity"（2026-11-07 现场）。
-                  contextWindow: 512000
-                - id: MiniMax-M3
-                  name: MiniMax M3
-                  description: MiniMax Code 登录
-                  contextWindow: 512000
-
 # 压缩的摘要请求要有一条能服务后台请求的路由。
 #
 # 2026-11-06 现场（两次，11-07 一次）：会话跑在外部 agent（grok）上，用户切到
@@ -289,8 +184,8 @@
 # 配在 isolate 的 group 里，这里按 id 覆盖——行被提升到顶层，配置值落在同一行上
 # （`dsh --dump-config` 可见，装载无警告）。
 #
-# 这条路由必须是**原生**路由（宿主自己的 LLM 服务）：ACP 的模型行（zcode/minimax）
-# 只在 preset 里注册，不在宿主的 llm 注册表里，宿主按 provider 找不到它们。
+# 这条路由必须是**原生**路由（宿主自己的 LLM 服务）：ACP 的模型行只在 preset 里
+# 注册，不在宿主的 llm 注册表里，宿主按 provider 找不到它们。
 # 取 openai/gpt-6-astra——它是本机 profile 的默认模型，凭据已备，且宿主自带的
 # 模型目录里有它（窗口 272K，摘要用不着整窗）。
 - id: compaction-basic

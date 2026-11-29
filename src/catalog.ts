@@ -13,10 +13,7 @@
  */
 
 import type { AcpDialect } from './index.ts'
-import type { MiniMaxStreamChunk } from './minimaxi/index.ts'
-import type { GlmStreamChunk } from './zcode/index.ts'
 import type { PresetConfig } from './registry.ts'
-import { isModelBackedAgent } from './model-plugins.ts'
 import { baseIdOf } from './model-selection.ts'
 import { currentSelection } from './selection.ts'
 import { GatewayChunkQueue } from './gateway.ts'
@@ -62,8 +59,7 @@ function collapsedToCatalog(
   declaredEfforts?: readonly { readonly id: string; readonly name?: string }[],
 ): CatalogModel {
   // 档位来源有两条：模型 id 里归并出来的（codex 那种 `base[effort]`），或者 preset
-  // 声明的（claude/grok 的会话级选项、zcode/minimax 这种模型插件）。前者优先——
-  // 它带着 wire id，能一字不差拼回去。
+  // 声明的（claude 的会话级选项）。前者优先——它带着 wire id，能一字不差拼回去。
   const efforts = model.efforts !== undefined
     ? model.efforts.map(effort => ({ id: effort.id, name: effort.name }))
     : declaredEfforts?.map(effort => ({ id: effort.id, name: effort.name ?? effortLabelOf(effort.id) }))
@@ -171,9 +167,9 @@ export function collapseEffortModels(models: readonly { id: string; name: string
   for (const model of models) {
     const split = splitEffort(model.id)
     if (split === undefined) {
-      // Bare-id agent (claude, grok): collapse by display name, not wire id.
-      // claude publishes five entries (default/opus/fable/sonnet/haiku) that all
-      // display as "GLM-5.3"; without name-based dedup the picker shows five
+      // Bare-id agent (claude): collapse by display name, not wire id.
+      // claude publishes five entries (default/opus/fable/sonnet/haiku) that can
+      // all display the same name; without name-based dedup the picker shows five
       // identical rows. The first entry's real wire id is kept as baseId so a
       // selection re-attaches to a real id, not the display label.
       const existing = byBase.get(model.name)
@@ -228,9 +224,6 @@ export type CatalogDeps = {
    * `undefined` while none has arrived this host generation. Present wins over
    * `modelsOf` — including present-and-empty, which is the agent saying it
    * serves nothing; the configured list must not resurrect over that answer.
-   * Exception: a model-backed row (zcode/minimaxi, answered in our own loop)
-   * falls back to the declared list on present-and-empty — its empty report
-   * can only be an anomaly, and the host caches the catalog per generation.
    */
   runtimeModelsOf?(presetId: string): readonly { readonly id: string; readonly name: string; readonly description?: string }[] | undefined
   /** The frame dialect of one preset's agent. */
@@ -239,7 +232,7 @@ export type CatalogDeps = {
    * Make sure one preset's model list is in the runtime ledger before the
    * catalog answers.
    *
-   * A model plugin can learn its list on its own (it logs in and asks the
+   * A row can learn its list outside the ledger (it logs in and asks the
    * upstream). The picker asks for the list when the user opens it — which is
    * before anyone sent a message — so the list has to be ready by then, or the
    * user sees the static fallback instead of the real one.
@@ -260,12 +253,6 @@ export type CatalogDeps = {
       readonly position?: { readonly turn: number; readonly step: number }
     }, sink: GatewaySink): Promise<void>
   }
-  /**
-   * A preset that is itself a model. Returning a stream answers the request
-   * here — tools included — and the native loop keeps the turn. Returning
-   * `undefined` leaves the request on the gateway path.
-   */
-  modelStream?(presetId: string, request: CatalogTurnRequest): AsyncIterable<GlmStreamChunk | MiniMaxStreamChunk> | undefined
 }
 
 const ROUTE_PREFIX = 'acp:'
@@ -315,16 +302,13 @@ const DISPLAY: Readonly<Record<string, string>> = {
   // replaced it); the qoder dialect stays registered in this plugin, so this
   // DISPLAY label is kept for the dialect's provider name.
   qoder: 'QoderCN',
-  zcode: 'ZCode',
-  minimaxi: 'MiniMax',
 }
 
 /**
  * What a native model request carries into `stream`.
  *
  * The loop passes a full generate request. ACP routes only need the fields
- * the gateway already forwarded; a model plugin also needs the tools, the
- * system text, and the output cap, because it is the model.
+ * the gateway already forwarded.
  */
 export type CatalogTurnRequest = {
   readonly provider: string
@@ -339,17 +323,15 @@ export type CatalogTurnRequest = {
   readonly maxTokens?: unknown
 }
 
-/** Chunks a catalog stream may yield: the gateway's text, or a real model's tool calls. */
-export type CatalogStreamChunk = GatewayChunk | GlmStreamChunk | MiniMaxStreamChunk
+/** Chunks a catalog stream may yield: the gateway's text. */
+export type CatalogStreamChunk = GatewayChunk
 
 /**
  * The catalog-facing adapter.
  *
  * ACP agents only advertise models here. Their turns are driven by the
  * replaced step, so `stream` for those routes borrows the agent through the
- * gateway and refuses anything that is not a conversation. A model plugin is
- * the exception: its `stream` is the model call, tool calls included, and the
- * native loop keeps the turn.
+ * gateway and refuses anything that is not a conversation.
  */
 export function catalogAdapter(config: PresetConfig, deps: CatalogDeps): CatalogAdapterLike {
   // One source of truth for every catalog-facing answer: the agent's own
@@ -357,18 +339,11 @@ export function catalogAdapter(config: PresetConfig, deps: CatalogDeps): Catalog
   // Resolving and routing must read the same list the picker advertised, or a
   // selection can advertise from one list and route against another.
   //
-  // Scope note on present-and-empty: for an external agent row an empty
-  // report means "this agent serves nothing" — deliberate, the configured
-  // list must not resurrect over it. For a model-backed row (zcode/minimaxi,
-  // answered in our own loop) an empty report can only be an anomaly, and the
-  // host caches the catalog per generation — one empty answer sticks and the
-  // picker keeps showing "select a model" (2026-11-17 field report). So a
-  // model-backed row falls back to the declared list instead.
+  // Scope note on present-and-empty: an empty report means "this agent serves
+  // nothing" — deliberate, and the configured list must not resurrect over it.
   const modelsFor = (presetId: string): readonly { readonly id: string; readonly name: string; readonly description?: string; readonly contextWindow?: number }[] => {
     const runtimeList = deps.runtimeModelsOf?.(presetId)
-    const base = runtimeList !== undefined && (runtimeList.length > 0 || !isModelBackedAgent(config.presets[presetId]?.agent))
-      ? runtimeList
-      : deps.modelsOf(presetId)
+    const base = runtimeList !== undefined ? runtimeList : deps.modelsOf(presetId)
     // 正向白名单：用户在设置里勾了哪些模型就只留哪些。scope 就是 preset id
     // （acp-claude / acp-cursor…），与 cordis.patch.yml 里的预设行、以及落盘的
     // ${DSH_HOME}/<presetId>/selection.json 一一对应。没勾过（undefined）原样
@@ -460,35 +435,14 @@ export function catalogAdapter(config: PresetConfig, deps: CatalogDeps): Catalog
     // An async generator rather than a synchronous throw: the switch hook is
     // async, and the generator's rejection surfaces to the loop as the turn's
     // error — loud, and never a silently empty answer.
-    // The zcode route carries a bounded retry policy: SERVER/TRANSPORT/TIMEOUT/
-    // RATE_LIMIT failures retry on a 5s-start exponential backoff, 4 tries max
-    // (~90s ceiling). The GLM 500 the field hit ("retry later") lands in this
-    // window instead of ending the turn. Other routes keep the host default.
-    providerRetryPolicy: (provider: string): ModelRetryPolicy | undefined => {
-      const presetId = presetOfRoute(provider)
-      if (config.presets[presetId ?? '']?.agent !== 'zcode') return undefined
-      return {
-        mode: 'normal',
-        maxRetries: 4,
-        retryableCodes: ['SERVER', 'TRANSPORT', 'TIMEOUT', 'RATE_LIMIT'],
-        initialDelayMs: 5_000,
-        maxDelayMs: 60_000,
-        jitterRatio: 0.1,
-      }
-    },
+    //
+    // No route of ours carries a retry policy of its own: every one of them is
+    // an external agent driven by the replaced step, and the host's default is
+    // what they mean. The method stays because the host calls it unconditionally.
+    providerRetryPolicy: (): ModelRetryPolicy | undefined => undefined,
     stream: function stream(options: CatalogTurnRequest): AsyncIterable<CatalogStreamChunk> {
       return (async function* foreignModelRequest(): AsyncIterable<CatalogStreamChunk> {
         const presetId = presetOfRoute(options.provider)
-        // A model plugin answers as the model. Background calls (a title, a
-        // compaction) are ordinary requests for it, and tool chunks go back
-        // to the loop that asked.
-        if (presetId !== undefined && deps.modelStream !== undefined) {
-          const direct = deps.modelStream(presetId, options)
-          if (direct !== undefined) {
-            yield* direct
-            return
-          }
-        }
         // Background housekeeping (session titles, compaction) borrows the
         // session's route but is not a conversation turn: prompting the
         // external agent for a title would double-bill and drift the

@@ -28,7 +28,6 @@ const REFRESH_KEYS = [
   'acpVisibility.refresh.named',
   'acpVisibility.refresh.refreshing',
   'acpVisibility.refresh.upstream',
-  'acpVisibility.refresh.familyWindow',
   'acpVisibility.refresh.unverified',
   'acpVisibility.refresh.reread',
   'acpVisibility.refresh.codexHint',
@@ -112,15 +111,14 @@ describe('文案：八种界面语言都带全刷新键', () => {
 
 describe('折文案：应答形状 → 一句话', () => {
   it('upstream：总数与新增，附窗口说明', () => {
-    const reply: ModelRefreshReply = { ok: true, kind: 'upstream', total: 13, added: 10, familyWindow: 6, unverifiedWindow: 4 }
+    const reply: ModelRefreshReply = { ok: true, kind: 'upstream', total: 13, added: 10, unverifiedWindow: 4 }
     const line = refreshMessage(reply, fallbackT)
     expect(line).toContain('已刷新：13 个模型（新增 10 个）')
-    expect(line).toContain('6 个新增模型的上下文窗口沿用同族声明值')
     expect(line).toContain('4 个模型未验证上下文窗口')
   })
 
   it('upstream：没有新增就没有窗口注脚', () => {
-    const line = refreshMessage({ ok: true, kind: 'upstream', total: 4, added: 0, familyWindow: 0, unverifiedWindow: 0 }, fallbackT)
+    const line = refreshMessage({ ok: true, kind: 'upstream', total: 4, added: 0, unverifiedWindow: 0 }, fallbackT)
     expect(line).toBe('已刷新：4 个模型（新增 0 个）。')
   })
 
@@ -173,13 +171,13 @@ describe('浏览器取数：坏情况都折成 ok:false，从不 reject', () => 
     const calls: { url: string; init?: RequestInit }[] = []
     const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
       calls.push({ url: String(url), init })
-      return new Response(JSON.stringify({ ok: true, kind: 'upstream', total: 13, added: 10, familyWindow: 6, unverifiedWindow: 4 }), { status: 200 })
+      return new Response(JSON.stringify({ ok: true, kind: 'upstream', total: 13, added: 10, unverifiedWindow: 4 }), { status: 200 })
     }) as typeof fetch
     const reply = await requestModelRefresh(fetchImpl, 'cursor')
     expect(calls[0]?.url).toBe('/acp-agent/models/refresh')
     expect(calls[0]?.init?.method).toBe('POST')
     expect(String((calls[0]?.init?.body as BodyInit))).toBe(JSON.stringify({ preset: 'cursor' }))
-    expect(reply).toEqual({ ok: true, kind: 'upstream', total: 13, added: 10, familyWindow: 6, unverifiedWindow: 4 })
+    expect(reply).toEqual({ ok: true, kind: 'upstream', total: 13, added: 10, unverifiedWindow: 4 })
   })
 
   it('网络异常 / 非 JSON / 怪形状 / busy 都落 ok:false', async () => {

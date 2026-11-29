@@ -9,7 +9,7 @@
  * 与模型」—会安静地消失，宿主日志里一个字都没有。
  *
  * 2026-11-02 现场：包名改到 @goodjin2、挂载行从 threadharbor 搬到本仓库自带的
- * cordis.patch.yml 之后，patch 里只剩 roster-filter / zcode-quota 这类子路径行
+ * cordis.patch.yml 之后，patch 里只剩 roster-filter / claude-quota 这类子路径行
  * 和 preset 内部的 binding 行，没有裸包名行，于是 window.__DSH_BOOT__ 里没有
  * 本包，设置项与配额胶囊、ACP 过程视图一起不见了。
  */

@@ -3,15 +3,14 @@
  *
  * 会话日志里，工具调用和它的结果不一定挨着：后台子代理的调用一直没等到结果，
  * 等这一轮被打断时，补救逻辑把「结果未知」补在日志末尾，而不是补在它应答的
- * 那次调用旁边。重放时这份历史原样发出去，严格的服务商会拒（MiniMax 报
- * 「tool call result does not follow tool call」）。
+ * 那次调用旁边。重放时这份历史原样发出去，严格的服务商会拒（「tool call result does not
+ * follow tool call」）。
  *
  * 这里把历史重新配对：每个工具调用紧跟它自己的结果，调用没有结果就补一条
  * 「结果未知」，找不到调用的结果不进请求。
  */
 
 import { describe, expect, it } from 'vitest'
-import { buildAnthropicBody } from '../src/minimaxi/index.ts'
 import { pairToolResults } from '../src/tool-pairing.ts'
 
 const user = (text: string) => ({ role: 'user', content: [{ type: 'text', text }] })
@@ -67,6 +66,34 @@ function pairingFaults(messages: readonly { role: string, content: readonly { ty
   return faults
 }
 
+type AnthropicBlock = { type: string, id?: string, tool_use_id?: string }
+type AnthropicMessage = { role: string, content: AnthropicBlock[] }
+
+/**
+ * 配对后的历史摆成 anthropic messages 的形状。
+ *
+ * 本仓已没有 anthropic 出站器（zcode/minimax 客户端随两条模型行搬走了），这里
+ * 只按协议摆形状：assistant 的 tool-call 是 tool_use，紧跟的 tool 结果折进下一条
+ * user 消息的 tool_result。
+ */
+function toAnthropicMessages(messages: readonly unknown[]): AnthropicMessage[] {
+  const out: AnthropicMessage[] = []
+  for (const raw of messages) {
+    const message = raw as { role: string, content?: readonly { type: string, id?: string }[], toolCallId?: string }
+    if (message.role === 'tool') {
+      out.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: message.toolCallId ?? '' }] })
+      continue
+    }
+    out.push({
+      role: message.role,
+      content: (message.content ?? []).map(block => block.type === 'tool-call'
+        ? { type: 'tool_use', id: block.id }
+        : { type: 'text' }),
+    })
+  }
+  return out
+}
+
 describe('pairToolResults', () => {
   it('leaves a history alone when every result already follows its call', () => {
     const messages = [user('开始'), assistantCall('c1'), toolResult('c1')]
@@ -112,7 +139,7 @@ describe('pairToolResults', () => {
     expect(repaired.slice(1).map(callId)).toEqual(['c1', 'c2'])
   })
 
-  it('sends an anthropic body whose tool calls are all answered', () => {
+  it('lays out an anthropic message list whose tool calls are all answered', () => {
     const history = [
       user('开始'),
       assistantCall('call-a'),
@@ -122,10 +149,6 @@ describe('pairToolResults', () => {
       toolResult('call-b', 'b 的结果'),
       toolResult('call-a', 'a 的结果未知'),
     ]
-    const body = buildAnthropicBody({
-      model: 'MiniMax-M3.1-Flash',
-      messages: pairToolResults(history),
-    })
-    expect(pairingFaults(body.messages)).toEqual([])
+    expect(pairingFaults(toAnthropicMessages(pairToolResults(history)))).toEqual([])
   })
 })

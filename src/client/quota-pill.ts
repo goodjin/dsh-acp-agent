@@ -1,13 +1,12 @@
 /**
- * GLM 套餐配额胶囊：挂在输入框下方的 dock 里，与 token 用量同一排。
+ * 套餐配额胶囊：挂在输入框下方的 dock 里，与 token 用量同一排。
  *
- * 数据链路：宿主侧的 `acp-agent-zcode-quota` 插件（本包）
- * 在 `/acp-agent/zcode/quota` 上用本机 ZCode 登录密钥转发 Coding Plan 的
- * monitor 应答；这里只做同源 GET，密钥永不出宿主进程。轮询器由 apply 创建
- * 一份、全浏览器共享——套餐是账号级数字，不是会话级。
+ * 数据链路：宿主侧的配额路由（`claude-quota` 等）用本机登录凭据问一次上游，
+ * 把 5 小时/周窗口与积分发回；这里只做同源 GET，凭据永不出宿主进程。轮询器
+ * 由 apply 创建一份、全浏览器共享——套餐是账号级数字，不是会话级。
  *
  * 出现条件（用户 2026-10-16 拍板；2026-11-18 修订）：只在当前会话选的模型是
- * GLM（zcode 那组）时渲染；拿不到配额就整行不渲染，原因经 report 留一条日志
+ * 该口径认的那家时渲染；拿不到配额就整行不渲染，原因经 report 留一条日志
  * （同一原因不重复报）。2026-11-18 起子代理会话不再隐藏：孩子跑哪家模型就按
  * 同一套出现条件认哪家的胶囊——隐藏是当年与「模型座位」同判的决定，如今
  * 子代理模型标签已单独立起来，额度跟着实际模型走更直观。
@@ -28,36 +27,20 @@ export type { QuotaLoginOffer } from './quota-login.ts'
 import { fallbackT, NAMESPACE } from './locales.ts'
 import type { RuntimeT } from './locales.ts'
 
-/** 与宿主侧 zcode-quota 路由登记的同一路径。 */
-export const QUOTA_ROUTE_PATH = '/acp-agent/zcode/quota'
-
-/** MiniMax 那侧宿主路由的同一路径（见 dsh-preset-dispatch/minimaxi-quota）。 */
-export const MINIMAX_QUOTA_ROUTE_PATH = '/acp-agent/minimax/quota'
-
 /** Claude（Anthropic 官方订阅）宿主路由（见 dsh-preset-dispatch/claude-quota）。 */
 export const CLAUDE_QUOTA_ROUTE_PATH = '/acp-agent/claude/quota'
 
-/** dock 里的条目 id 与顺序：排在官方 stats（order 0）之后。 */
-export const QUOTA_DOCK_ID = 'acp-agent-zcode-quota'
-export const QUOTA_DOCK_ORDER = 10
-
-/** zcode 那组模型在目录里的 id 前缀；选了它才轮到配额胶囊出场。 */
-const GLM_MODEL_PREFIX = 'GLM-'
-
 /**
- * 一套胶囊的取值口径。各家同源同骨架，差别只有四处：选谁才出现（模型前缀或
- * 目录里的 provider id）、percent 是「已用」还是「剩余」（决定变色方向与文案）、
- * 有没有积分胶囊、以及宿主路由与文案命名空间。spec 把这些收成一个值，dock 按
- * 它各挂一条，GLM 那条是缺省值。
+ * 一套胶囊的取值口径。各家同源同骨架，差别只有三处：按目录里的 provider id 认
+ * 谁才出现、有没有积分胶囊、以及宿主路由与文案命名空间。spec 把这些收成一个
+ * 值，dock 按它各挂一条。
  */
 export interface QuotaPillSpec {
   /** 取值口径来源：决定文案命名空间与变色方向。 */
-  readonly provider: 'zcode' | 'minimaxi' | 'claude' | 'deepseek'
+  readonly provider: 'claude' | 'deepseek'
   /** 当前会话目录里的 provider id 在此列表内才渲染（如 `acp:acp-claude`；DeepSeek 同时认账号与 API Key 两条渠道）。 */
-  readonly providerId?: readonly string[]
-  /** 模型 id 前缀匹配；providerId 已给时可以不填（Claude 的模型 id 是通用别名）。 */
-  readonly prefix?: string
-  /** 是否渲染积分胶囊（MiniMax/Claude/DeepSeek 有，GLM 无）。 */
+  readonly providerId: readonly string[]
+  /** 是否渲染积分胶囊（Claude/DeepSeek 有）。 */
   readonly showCredit: boolean
   /** 宿主路由路径；只有走路由取数的口径才有。DeepSeek 走 remote 余额接口，没有。 */
   readonly routePath?: string
@@ -66,27 +49,7 @@ export interface QuotaPillSpec {
   readonly dockOrder: number
 }
 
-/** GLM 那套：缺省口径，dock 注册不传 spec 时就是它。 */
-export const GLM_QUOTA_PILL_SPEC: QuotaPillSpec = {
-  provider: 'zcode',
-  prefix: GLM_MODEL_PREFIX,
-  showCredit: false,
-  routePath: QUOTA_ROUTE_PATH,
-  dockId: QUOTA_DOCK_ID,
-  dockOrder: QUOTA_DOCK_ORDER,
-}
-
-/** MiniMax 那套：前缀 MiniMax-、多一枚积分胶囊、percent 是「剩余」。 */
-export const MINIMAX_QUOTA_PILL_SPEC: QuotaPillSpec = {
-  provider: 'minimaxi',
-  prefix: 'MiniMax-',
-  showCredit: true,
-  routePath: MINIMAX_QUOTA_ROUTE_PATH,
-  dockId: 'acp-agent-minimaxi-quota',
-  dockOrder: 11,
-}
-
-/** Claude 那套：同按 provider id 认（模型 id 是 default/opus 这类通用别名）。 */
+/** Claude 那套：按 provider id 认（模型 id 是 default/opus 这类通用别名）。 */
 export const CLAUDE_QUOTA_PILL_SPEC: QuotaPillSpec = {
   provider: 'claude',
   providerId: ['acp:acp-claude'],
@@ -113,25 +76,20 @@ export const DEEPSEEK_QUOTA_PILL_SPEC: QuotaPillSpec = {
 
 /** 全部口径：apply 按这张表各建一只轮询器、各挂一条 dock。 */
 export const QUOTA_PILL_SPECS: readonly QuotaPillSpec[] = [
-  GLM_QUOTA_PILL_SPEC,
-  MINIMAX_QUOTA_PILL_SPEC,
   CLAUDE_QUOTA_PILL_SPEC,
   DEEPSEEK_QUOTA_PILL_SPEC,
 ]
 
 /**
- * One consumed window as the host route forwards it. GLM carries used/total;
- * MiniMax a remaining percent + unlimited; Claude a used percent——optional
- * fields so one shape serves all.
+ * One consumed window as the host route forwards it. Claude carries a used
+ * percent plus the raw credits——optional fields so one shape serves all.
  */
 export interface QuotaWindow {
   readonly kind: 'five-hour' | 'weekly'
   readonly used?: number
   readonly total?: number
-  /** zcode/claude: percent used; minimaxi: percent remaining. */
+  /** Percent used: the higher, the redder. */
   readonly percent?: number
-  /** minimaxi only: the window is unlimited (`status === 3`). */
-  readonly unlimited?: boolean
   readonly resetAt?: number
 }
 
@@ -141,8 +99,8 @@ export interface QuotaWindows {
   readonly fiveHour?: QuotaWindow
   readonly weekly?: QuotaWindow
   /**
-   * 有积分套餐才带：MiniMax 是余额，Claude 是按量已用与上限，DeepSeek 是
-   * 账户余额（recharge/bonus/extra 只进悬停明细：数字只认充值钱包的 CNY 合计，
+   * 有积分套餐才带：Claude 是按量已用与上限，DeepSeek 是账户余额
+   * （recharge/bonus/extra 只进悬停明细：数字只认充值钱包的 CNY 合计，
    * 没有汇率就不该把别的币种瞎合并进来）。
    */
   readonly credit?: {
@@ -257,7 +215,7 @@ export function createQuotaPoller(deps: {
         quota = answer.quota
         notify()
       } catch (error) {
-        fail(`GLM quota poll failed unexpectedly: ${error instanceof Error ? error.message : String(error)}`, undefined)
+        fail(`quota poll failed unexpectedly: ${error instanceof Error ? error.message : String(error)}`, undefined)
       }
     },
     start() {
@@ -274,11 +232,11 @@ export function createQuotaPoller(deps: {
 /**
  * 同源取一次宿主路由，折成 QuotaAnswer；任何故障（非 JSON、坏状态码、网络
  * 拒绝）都折成 ok:false 的原因，绝不抛出——轮询器的 catch 只是最后一道网。
+ * @param routePath - 宿主路由路径（spec 的 `routePath`）。
  * @param fetchImpl - 取数实现；缺省全局 fetch，测试注入假件。
- * @param routePath - 宿主路由路径；缺省 GLM 那条，MiniMax 传 MINIMAX_QUOTA_ROUTE_PATH。
  * @returns 取数函数。
  */
-export function routeQuotaFetcher(fetchImpl: typeof fetch = fetch, routePath: string = QUOTA_ROUTE_PATH): () => Promise<QuotaAnswer> {
+export function routeQuotaFetcher(routePath: string, fetchImpl: typeof fetch = fetch): () => Promise<QuotaAnswer> {
   return async () => {
     try {
       const response = await fetchImpl(routePath, { headers: { accept: 'application/json' } })
@@ -409,35 +367,30 @@ type SnapshotHook<T> = <S>(selector: (value: T | undefined) => S) => S
  * Render the quota pills for the composer dock.
  * @param props - the two reactive seats (framework-bound selector hooks in
  * production, plain functions in tests), the locale seat, and the provider
- * spec (defaults to GLM). `visible` stays for tests; production no longer
- * excludes subagent sessions (2026-11-18).
+ * spec. `visible` stays for tests; production no longer excludes subagent
+ * sessions (2026-11-18).
  * @returns the pills, or null whenever the row should not appear.
  */
-export function QuotaPillRow({ useQuota, useModelDirectory, useLogin, visible = true, t = fallbackT, spec = GLM_QUOTA_PILL_SPEC }: {
+export function QuotaPillRow({ useQuota, useModelDirectory, useLogin, visible = true, t = fallbackT, spec }: {
   useQuota?: SnapshotHook<QuotaWindows>
   useModelDirectory?: SnapshotHook<QuotaDirectorySnapshot>
   /** 登录过期时宿主给的授权信息；有它就画一枚「去授权」链接取代数字。 */
   useLogin?: SnapshotHook<QuotaLoginOffer>
   visible?: boolean
   t?: RuntimeT
-  spec?: QuotaPillSpec
+  spec: QuotaPillSpec
 }): ReactNode {
   // 钩子必须每次渲染都按同一顺序调用：同一挂载实例会经历模型从非本组切到本组，
   // 条件调用让 hook 数 1→2，React #310 会把整个 dock 条目收成空块。
   // （2026-10-30 真机：会话里切 ZCode 后胶囊消失。）
   const directory = useModelDirectory?.((value) => value)
-  const model = directory?.current?.model
   const providerId = directory?.current?.provider
   const quota = useQuota?.((value) => value)
   const login = useLogin?.((value) => value)
   if (visible === false) return null
-  // 认谁：优先按目录里的 provider id（preset id，如 acp:acp-claude——Claude 的
-  // 模型 id 是 default/opus 这类通用别名，按前缀认会误伤别家）；没给 providerId
-  // 的口径（GLM/MiniMax）按模型 id 前缀认。
-  const mine = spec.providerId !== undefined
-    ? providerId !== undefined && spec.providerId.includes(providerId)
-    : model !== undefined && model.startsWith(spec.prefix ?? '')
-  if (!mine) return null
+  // 认谁：按目录里的 provider id（preset id，如 acp:acp-claude——Claude 的
+  // 模型 id 是 default/opus 这类通用别名，按前缀认会误伤别家）。
+  if (providerId === undefined || !spec.providerId.includes(providerId)) return null
   // 登录过期：这一行不再画数字，改画一枚能点开的授权链接（授权完成后自动恢复）。
   if (login !== undefined) return loginChip(login, t, spec)
   if (quota === undefined) return null
@@ -459,13 +412,13 @@ export function QuotaPillRow({ useQuota, useModelDirectory, useLogin, visible = 
       key: 'reset',
       style: { textAlign: 'center', opacity: 0.8, marginBottom: '2px' },
     }, formatResetLine(quota.fiveHour?.resetAt, t)),
-    ...windows.map(window => pillOf(window, t, spec)),
+    ...windows.map(window => pillOf(window, t)),
     ...(credit === undefined ? [] : [creditPillOf(credit, t, spec)]),
   )
 }
 
 /** 「去授权」那一枚（带上提示图标与各家口径的 data-* 标记）。 */
-export function loginChip(login: QuotaLoginOffer, t: RuntimeT, spec: QuotaPillSpec = GLM_QUOTA_PILL_SPEC): ReactNode {
+export function loginChip(login: QuotaLoginOffer, t: RuntimeT, spec: QuotaPillSpec): ReactNode {
   return loginChipOf(login, t, { provider: spec.provider, icon: createElement(IconWarningOutlineRegular) })
 }
 
@@ -474,48 +427,30 @@ function formatResetLine(resetAt: number | undefined, t: RuntimeT): string | nul
   return resetAt === undefined ? null : t('quota.resetAt', { reset: formatReset(resetAt) })
 }
 
-/** 文案命名空间：各家窗口标题各有一套（percent 口径在标题里写明）。 */
-function titleKey(provider: QuotaPillSpec['provider'], fiveHour: boolean):
-  | 'quota.fiveHour.title'
-  | 'quota.weekly.title'
-  | 'quota.minimaxi.fiveHour.title'
-  | 'quota.minimaxi.weekly.title'
-  | 'quota.claude.fiveHour.title'
-  | 'quota.claude.weekly.title' {
-  if (provider === 'minimaxi') return fiveHour ? 'quota.minimaxi.fiveHour.title' : 'quota.minimaxi.weekly.title'
-  if (provider === 'claude') return fiveHour ? 'quota.claude.fiveHour.title' : 'quota.claude.weekly.title'
-  return fiveHour ? 'quota.fiveHour.title' : 'quota.weekly.title'
+/**
+ * 文案命名空间：各家窗口标题各有一套（percent 口径在标题里写明）。
+ *
+ * 现行只有 Claude 报窗口（DeepSeek 只有积分胶囊，走不到这里），所以标题键
+ * 一律是 Claude 那一套。
+ */
+function titleKey(fiveHour: boolean): 'quota.claude.fiveHour.title' | 'quota.claude.weekly.title' {
+  return fiveHour ? 'quota.claude.fiveHour.title' : 'quota.claude.weekly.title'
 }
 
 /** One pill: icon + 「5小时 1%」，悬停给详情与重置时刻，按用量变色。 */
-export function pillOf(window: QuotaWindow, t: RuntimeT, spec: QuotaPillSpec): ReactNode {
+export function pillOf(window: QuotaWindow, t: RuntimeT): ReactNode {
   const fiveHour = window.kind === 'five-hour'
-  const unlimited = window.unlimited === true
   const percent = window.percent ?? 0
-  // zcode/claude 的 percent 是「已用」：越高越红。minimaxi 的是「剩余」：越低越红。
-  const tone = unlimited
-    ? undefined
-    : spec.provider === 'minimaxi'
-      ? (percent <= 20 ? 'danger' : percent <= 50 ? 'warn' : undefined)
-      : (percent >= 80 ? 'danger' : percent >= 50 ? 'warn' : undefined)
+  // percent 是「已用」：越高越红。
+  const tone = percent >= 80 ? 'danger' : percent >= 50 ? 'warn' : undefined
   const color = tone === 'danger'
     ? 'var(--dsw-static-red-500)'
     : tone === 'warn'
       ? 'var(--dsw-alias-state-warn-label)'
       : undefined
   const reset = window.resetAt === undefined ? '' : t('quota.resetAt', { reset: formatReset(window.resetAt) })
-  const title = unlimited
-    ? t('quota.minimaxi.unlimitedTitle') + reset
-    : spec.provider === 'zcode'
-      // GLM 的标题带已用/总量；其余家只有百分比口径。
-      ? t(titleKey(spec.provider, fiveHour), {
-        used: String(window.used ?? 0),
-        total: String(window.total ?? 0),
-      }) + reset
-      : t(titleKey(spec.provider, fiveHour), { percent: String(Math.round(percent)) }) + reset
-  const label = unlimited
-    ? t('quota.minimaxi.unlimited')
-    : t(fiveHour ? 'quota.fiveHour.label' : 'quota.weekly.label', { percent: String(Math.round(percent)) })
+  const title = t(titleKey(fiveHour), { percent: String(Math.round(percent)) }) + reset
+  const label = t(fiveHour ? 'quota.fiveHour.label' : 'quota.weekly.label', { percent: String(Math.round(percent)) })
   return createElement('span', {
     key: window.kind,
     title,
@@ -536,16 +471,15 @@ export function pillOf(window: QuotaWindow, t: RuntimeT, spec: QuotaPillSpec): R
 }
 
 /**
- * 积分胶囊：MiniMax 是余额（「积分 0」），Claude 是按量已用
- * （「按量 4.5 / 100」）。文案命名空间跟 provider 走。
+ * 积分胶囊：Claude 是按量已用（「按量 4.5 / 100」），DeepSeek 是账户余额。
+ * 文案命名空间跟 provider 走。
  */
 function creditKeys(provider: QuotaPillSpec['provider']): {
-  credit: 'quota.minimaxi.credit' | 'quota.claude.credit' | 'quota.deepseek.credit'
-  title: 'quota.minimaxi.creditTitle' | 'quota.claude.creditTitle' | 'quota.deepseek.creditTitle'
+  credit: 'quota.claude.credit' | 'quota.deepseek.credit'
+  title: 'quota.claude.creditTitle' | 'quota.deepseek.creditTitle'
 } {
-  if (provider === 'claude') return { credit: 'quota.claude.credit', title: 'quota.claude.creditTitle' }
   if (provider === 'deepseek') return { credit: 'quota.deepseek.credit', title: 'quota.deepseek.creditTitle' }
-  return { credit: 'quota.minimaxi.credit', title: 'quota.minimaxi.creditTitle' }
+  return { credit: 'quota.claude.credit', title: 'quota.claude.creditTitle' }
 }
 
 /** 画积分胶囊的那只（导出只为测试：文案与数字的对应关系是用户看得见的行为）。 */
@@ -631,7 +565,7 @@ function directoryStoreOf(
   } catch (error) {
     // 宿主日志在浏览器里看不见；这一档的线索只能留在这里（模型列表同时空着，
     // 胶囊是唯一会说「连接已经断了」的地方）。
-    console.warn(`[acp-agent] zcode quota: the model directory service is gone (${error instanceof Error ? error.message : String(error)}) — the pills are hidden`)
+    console.warn(`[acp-agent] quota pills: the model directory service is gone (${error instanceof Error ? error.message : String(error)}) — the pills are hidden`)
     return undefined
   }
 }
@@ -640,19 +574,19 @@ function directoryStoreOf(
  * Register the quota pills into the composer dock (a list slot, session scope),
  * next to the official stats pills. The inject face hands the renderer the bare
  * observables (quota poller, model directory) — the renderer binds
- * `useZcodeQuota` / `useZcodeDirectory` from them.
+ * `useQuota` / `useQuotaDirectory` from them.
  *
  * @param slots - the slot host (`ctx.slots`).
  * @param poller - the shared quota poller (created once in apply).
  * @param services - the host services, when present.
- * @param spec - 取值口径；缺省 GLM。MiniMax 传 MINIMAX_QUOTA_PILL_SPEC。
+ * @param spec - 取值口径。
  * @returns the disposer of the registration.
  */
 export function registerQuotaDockPills(
   slots: DockSlotHost,
   poller: QuotaPoller,
   services: Partial<QuotaPillServices>,
-  spec: QuotaPillSpec = GLM_QUOTA_PILL_SPEC,
+  spec: QuotaPillSpec,
 ): () => void {
   return slots.inject('conversation.composer.dock', () => slots.register(
     {
@@ -670,24 +604,24 @@ export function registerQuotaDockPills(
         // 视图取数，孩子跑哪家模型，`mine` 就认哪家——不认的口径自然不画。
         return {
           hooks: {
-            zcodeQuota: poller,
+            quota: poller,
             // 同一只轮询器的另一半快照：登录过期时的「去授权」信息。
-            zcodeLogin: { subscribe: poller.subscribe, getSnapshot: () => poller.getLogin() },
-            ...(directory === undefined ? {} : { zcodeDirectory: directory }),
+            quotaLogin: { subscribe: poller.subscribe, getSnapshot: () => poller.getLogin() },
+            ...(directory === undefined ? {} : { quotaDirectory: directory }),
           },
         }
       },
     },
     (props: {
-      readonly useZcodeQuota?: SnapshotHook<QuotaWindows>
-      readonly useZcodeLogin?: SnapshotHook<QuotaLoginOffer>
-      readonly useZcodeDirectory?: SnapshotHook<QuotaDirectorySnapshot>
+      readonly useQuota?: SnapshotHook<QuotaWindows>
+      readonly useQuotaLogin?: SnapshotHook<QuotaLoginOffer>
+      readonly useQuotaDirectory?: SnapshotHook<QuotaDirectorySnapshot>
       readonly visible?: boolean
       readonly t?: RuntimeT
     }) => createElement(QuotaPillRow, {
-      ...(props.useZcodeQuota === undefined ? {} : { useQuota: props.useZcodeQuota }),
-      ...(props.useZcodeLogin === undefined ? {} : { useLogin: props.useZcodeLogin }),
-      ...(props.useZcodeDirectory === undefined ? {} : { useModelDirectory: props.useZcodeDirectory }),
+      ...(props.useQuota === undefined ? {} : { useQuota: props.useQuota }),
+      ...(props.useQuotaLogin === undefined ? {} : { useLogin: props.useQuotaLogin }),
+      ...(props.useQuotaDirectory === undefined ? {} : { useModelDirectory: props.useQuotaDirectory }),
       ...(props.visible === undefined ? {} : { visible: props.visible }),
       ...(props.t === undefined ? {} : { t: props.t }),
       spec,

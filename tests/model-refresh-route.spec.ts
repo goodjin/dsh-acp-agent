@@ -109,11 +109,11 @@ describe('刷新路由（/acp-agent/models/refresh）', () => {
 
   it('POST 转给登记的刷新器，应答原样回 JSON', async () => {
     const { route } = rig(refresherOfOf({
-      'acp-zcode': async () => ({ ok: true, kind: 'upstream', agent: 'zcode', total: 13, added: 10, familyWindow: 6, unverifiedWindow: 4 }),
+      'acp-cursor': async () => ({ ok: true, kind: 'upstream', agent: 'cursor', total: 13, added: 10, unverifiedWindow: 4 }),
     }))
-    const answer = await callRoute(route, { cookie: 'dsh-session=good', body: JSON.stringify({ preset: 'acp-zcode' }) })
+    const answer = await callRoute(route, { cookie: 'dsh-session=good', body: JSON.stringify({ preset: 'acp-cursor' }) })
     expect(answer.status).toBe(200)
-    expect(answer.body).toEqual({ ok: true, kind: 'upstream', agent: 'zcode', total: 13, added: 10, familyWindow: 6, unverifiedWindow: 4 })
+    expect(answer.body).toEqual({ ok: true, kind: 'upstream', agent: 'cursor', total: 13, added: 10, unverifiedWindow: 4 })
   })
 
   it('其它提供方的「已重读」不带提示', async () => {
@@ -193,11 +193,11 @@ describe('刷新路由（/acp-agent/models/refresh）', () => {
     const runs: string[] = []
     const { route } = rig(refresherOfOf({
       'acp-cursor': async () => { runs.push('cursor'); await gate; return { ok: true, kind: 'reread', agent: 'cursor' } },
-      'acp-zcode': async () => ({ ok: true, kind: 'reread', agent: 'zcode' }),
+      'acp-qoder': async () => ({ ok: true, kind: 'reread', agent: 'qoder' }),
     }))
     const blocked = callRoute(route, { cookie: 'dsh-session=good', body: JSON.stringify({ preset: 'acp-cursor' }) })
     await new Promise(resolve => setTimeout(resolve, 0))
-    const other = await callRoute(route, { cookie: 'dsh-session=good', body: JSON.stringify({ preset: 'acp-zcode' }) })
+    const other = await callRoute(route, { cookie: 'dsh-session=good', body: JSON.stringify({ preset: 'acp-qoder' }) })
     expect((other.body as { ok: boolean }).ok).toBe(true)
     expect((other.body as { code?: string }).code).toBeUndefined()
     release?.()

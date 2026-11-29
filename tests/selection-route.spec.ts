@@ -28,7 +28,7 @@ afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
 
 describe('selection 落盘路径', () => {
   it('按 scope 分开放，DSH_HOME 说了算', () => {
-    expect(selectionFilePath('acp-minimax', { DSH_HOME: '/tmp/x' })).toBe('/tmp/x/acp-minimax/selection.json')
+    expect(selectionFilePath('acp-claude', { DSH_HOME: '/tmp/x' })).toBe('/tmp/x/acp-claude/selection.json')
     expect(selectionFilePath('acp-cursor', { DSH_HOME: '/tmp/x' })).toBe('/tmp/x/acp-cursor/selection.json')
   })
 })
@@ -60,8 +60,8 @@ describe('applySelection 语义（正向白名单）', () => {
 
 describe('读写与内存快照', () => {
   it('写进去能读回来，顺序照旧', async () => {
-    await writeSelection('acp-minimax', ['glm-5.3', 'qoder-turbo'], join(dir, 'minimax.json'))
-    expect(await readSelection('acp-minimax', join(dir, 'minimax.json'))).toEqual(['glm-5.3', 'qoder-turbo'])
+    await writeSelection('acp-claude', ['claude-opus-4', 'qoder-turbo'], join(dir, 'claude.json'))
+    expect(await readSelection('acp-claude', join(dir, 'claude.json'))).toEqual(['claude-opus-4', 'qoder-turbo'])
   })
   it('没勾过是 undefined', async () => {
     expect(await readSelection('acp-cursor', join(dir, 'absent.json'))).toBeUndefined()
@@ -76,26 +76,26 @@ describe('读写与内存快照', () => {
     const { writeFile } = await import('node:fs/promises')
     const file = join(dir, 'bad.json')
     await writeFile(file, 'not json', 'utf8')
-    expect(await readSelection('acp-minimax', file)).toBeUndefined()
+    expect(await readSelection('acp-claude', file)).toBeUndefined()
   })
   it('loadSelection / currentSelection：启动时读进快照', async () => {
-    await writeSelection('acp-minimax', ['a'], join(dir, 'minimax.json'))
+    await writeSelection('acp-claude', ['a'], join(dir, 'claude.json'))
     const env = { DSH_HOME: dir }
-    // 注意：writeSelection 用 join(dir,'minimax.json')，但 loadSelection 走 DSH_HOME 默认路径，
+    // 注意：writeSelection 用 join(dir,'claude.json')，但 loadSelection 走 DSH_HOME 默认路径，
     // 所以这里直接写一个 DSH_HOME 布局的文件。
-    await writeSelection('acp-minimax', ['b'], undefined, env)
-    const loaded = await loadSelection('acp-minimax', env)
+    await writeSelection('acp-claude', ['b'], undefined, env)
+    const loaded = await loadSelection('acp-claude', env)
     expect(loaded).toEqual(['b'])
-    expect(currentSelection('acp-minimax')).toEqual(['b'])
+    expect(currentSelection('acp-claude')).toEqual(['b'])
   })
   it('loadAllSelections：读全部内置 scope，无文件的不进 map', async () => {
     const env = { DSH_HOME: dir }
     await writeSelection('acp-claude', ['x'], undefined, env)
-    await writeSelection('acp-minimax', ['y'], undefined, env)
+    await writeSelection('acp-cursor', ['y'], undefined, env)
     const all = await loadAllSelections(env)
     expect(all.get('acp-claude')).toEqual(['x'])
-    expect(all.get('acp-minimax')).toEqual(['y'])
-    expect(all.has('acp-cursor')).toBe(false)
+    expect(all.get('acp-cursor')).toEqual(['y'])
+    expect(all.has('acp-zcode')).toBe(false)
   })
 })
 
@@ -122,15 +122,15 @@ describe('selection-route', () => {
     const { ctx, routes } = fakeHost()
     const config = {
       presets: {
-        'acp-minimax': { agent: 'minimaxi' },
+        'acp-claude': { agent: 'claude' },
         'acp-cursor': { agent: 'cursor' },
       },
     }
     const written: { scope: string; ids: string[] }[] = []
     registerSelectionRoute(ctx, {
       configOf: () => config as never,
-      modelsOf: presetId => presetId === 'acp-minimax'
-        ? [{ id: 'minimax-m2[low]', name: 'MiniMax M2 (low)' }, { id: 'minimax-m2[high]', name: 'MiniMax M2 (high)' }]
+      modelsOf: presetId => presetId === 'acp-claude'
+        ? [{ id: 'claude-opus-4[low]', name: 'Claude Opus 4 (low)' }, { id: 'claude-opus-4[high]', name: 'Claude Opus 4 (high)' }]
         : presetId === 'acp-cursor'
           ? [{ id: 'cursor-4.7', name: 'Cursor 4.7' }]
           : [],
@@ -142,22 +142,20 @@ describe('selection-route', () => {
     const handler = routes.get(SELECTION_ROUTE_PATH)
     expect(handler).toBeDefined()
 
-    // GET：列出全部 4 个内置 scope；未配置清单的 preset 给空 models。
+    // GET：列出全部内置 scope（两条：claude / cursor）；未配置清单的 preset 给空 models。
     const reply = await callJson(handler!, 'GET')
     expect(reply['ok']).toBe(true)
     const presets = reply['presets'] as { preset: string; models: { id: string }[]; name: string }[]
-    expect(presets.map(p => p.preset)).toEqual(['acp-claude', 'acp-cursor', 'acp-zcode', 'acp-minimax'])
-    const minimax = presets.find(p => p.preset === 'acp-minimax')
-    expect(minimax?.models.map(m => m.id)).toEqual(['minimax-m2[low]', 'minimax-m2[high]'])
-    expect(minimax?.name).toBe('MiniMax')
+    expect(presets.map(p => p.preset)).toEqual(['acp-claude', 'acp-cursor'])
+    const claude = presets.find(p => p.preset === 'acp-claude')
+    expect(claude?.models.map(m => m.id)).toEqual(['claude-opus-4[low]', 'claude-opus-4[high]'])
+    expect(claude?.name).toBe('Claude')
     expect(presets.find(p => p.preset === 'acp-cursor')?.models.map(m => m.id)).toEqual(['cursor-4.7'])
-    // 未配置清单的 preset（acp-claude 等）给空 models。
-    expect(presets.find(p => p.preset === 'acp-claude')?.models).toEqual([])
 
     // POST 保存子集
-    const post = await callJson(handler!, 'POST', { preset: 'acp-minimax', ids: ['minimax-m2[low]'] })
+    const post = await callJson(handler!, 'POST', { preset: 'acp-claude', ids: ['claude-opus-4[low]'] })
     expect(post['ok']).toBe(true)
-    expect(written).toEqual([{ scope: 'acp-minimax', ids: ['minimax-m2[low]'] }])
+    expect(written).toEqual([{ scope: 'acp-claude', ids: ['claude-opus-4[low]'] }])
   })
 
   it('POST 非本插件 preset → not-ours', async () => {
@@ -262,9 +260,9 @@ describe('selection-route', () => {
   // configOf/modelsOf，专测默认路径：注册表有真实 config 时 GET 必须出非空清单。
   it('默认 configOf 从 presetConfigOf 注册表拼配置：GET 出非空 RAW 清单（防回归）', async () => {
     clearPresetConfigs()
-    registerPresetConfig('acp-minimax', {
-      agent: 'minimaxi',
-      models: [{ id: 'minimax-m2[low]', name: 'MiniMax M2 (low)' }, { id: 'minimax-m2[high]', name: 'MiniMax M2 (high)' }],
+    registerPresetConfig('acp-claude', {
+      agent: 'claude',
+      models: [{ id: 'claude-opus-4[low]', name: 'Claude Opus 4 (low)' }, { id: 'claude-opus-4[high]', name: 'Claude Opus 4 (high)' }],
     })
     registerPresetConfig('acp-cursor', { agent: 'cursor', models: [{ id: 'cursor-4.7', name: 'Cursor 4.7' }] })
     const { ctx, routes } = fakeHost()
@@ -273,14 +271,14 @@ describe('selection-route', () => {
     const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'GET')
     expect(reply['ok']).toBe(true)
     const presets = reply['presets'] as { preset: string; models: { id: string }[] }[]
-    // 注册表里有的 preset 出非空清单；没注册的（acp-claude 等）出空——诚实缺失。
-    // 清单按 base id 塌缩：声明的两个 `base[effort]` 变体合成一行 `minimax-m2`，
+    // 注册表里有的 preset 出非空清单；没注册的（acp-cursor 等）出空——诚实缺失。
+    // 清单按 base id 塌缩：声明的两个 `base[effort]` 变体合成一行 `claude-opus-4`，
     // 不把推理强度当独立模型列（修复「清单数量翻倍」）。
-    expect(presets.find(p => p.preset === 'acp-minimax')?.models.map(m => m.id))
-      .toEqual(['minimax-m2'])
+    expect(presets.find(p => p.preset === 'acp-claude')?.models.map(m => m.id))
+      .toEqual(['claude-opus-4'])
     expect(presets.find(p => p.preset === 'acp-cursor')?.models.map(m => m.id))
       .toEqual(['cursor-4.7'])
-    expect(presets.find(p => p.preset === 'acp-claude')?.models).toEqual([])
+    expect(presets.find(p => p.preset === 'acp-zcode')).toBeUndefined()
     clearPresetConfigs()
   })
 
@@ -291,7 +289,7 @@ describe('selection-route', () => {
     const reply = await callJson(routes.get(SELECTION_ROUTE_PATH)!, 'GET')
     expect(reply['ok']).toBe(true)
     const presets = reply['presets'] as { preset: string; models?: unknown }[]
-    expect(presets.map(p => p.preset)).toEqual(['acp-claude', 'acp-cursor', 'acp-zcode', 'acp-minimax'])
+    expect(presets.map(p => p.preset)).toEqual(['acp-claude', 'acp-cursor'])
     expect(presets.every(p => p.models === undefined || Array.isArray(p.models))).toBe(true)
   })
 })
