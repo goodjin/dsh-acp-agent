@@ -104,12 +104,22 @@ describe('读与降级', () => {
     expect(parseBlockFile('{"models":{}}', '/x').file.state).toBe('corrupt')
   })
 
-  it('读权限错 → corrupt 带错误文本（不当成空名单之外的崩溃）', async () => {
+  it('存在但两个清单都没有（{} / 只有 version）→ partial，仍按空名单处理', async () => {
+    // 安全语义不变（不屏蔽任何东西），但不再读成「一切正常」：这份文件不是本插件
+    // 写出来的形状，用户手改坏了要看得见（面板黄条说明），不能静默当成空名单。
     const path = join(dir, 'model-block', 'blocked.json')
     await mkdir(join(dir, 'model-block'), { recursive: true })
     await writeFile(path, '{}', 'utf8')
+    const empty = await parseBlockFile('{}', '/x')
+    expect(empty.file.state).toBe('partial')
+    expect(empty.file.error).toBeDefined()
+    expect(empty.list).toEqual({ version: 1, providers: [], models: [] })
+    expect(parseBlockFile('{"version":1}', '/x').file.state).toBe('partial')
     const read = await readBlockFile(path)
-    expect(read.file.state).toBe('ok')
+    expect(read.file.state).toBe('partial')
+    // 只写了其中一个字段是可以理解的内容：照样按 ok 处理（另一个当空清单）。
+    expect(parseBlockFile('{"providers":["openai"]}', '/x').file.state).toBe('ok')
+    expect(parseBlockFile('{"models":[]}', '/x').file.state).toBe('ok')
     const missing = await readBlockFile(join(dir, 'nope', 'blocked.json'))
     expect(missing.file.state).toBe('missing')
   })

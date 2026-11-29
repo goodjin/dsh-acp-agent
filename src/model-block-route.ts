@@ -30,14 +30,16 @@ import {
   DEEPSEEK_ACCOUNT_PROVIDER,
   blockStatus,
   blockViewOf,
-  clearBlock,
+  clearBlockUnlocked,
   currentBlock,
   inspectModelBlock,
   installModelBlock,
   listOf,
   loadBlock,
   rawMethod,
-  saveBlock,
+  saveBlockUnlocked,
+  snapshotOf,
+  withBlockLock,
 } from './model-block.ts'
 import type {
   BlockStatus,
@@ -146,7 +148,9 @@ export function registerModelBlockRoute(ctx: ModelBlockContext, deps: ModelBlock
 
   /** The list has to be fresh and the wrap has to be in place before we answer. */
   const view = async (): Promise<ModelBlockPostReply['view']> => {
-    await loadBlock(env)
+    // Folded into the same chain as the mutations: a read taken while a write is
+    // in flight would otherwise replace the snapshot with the pre-write list.
+    await withBlockLock(() => loadBlock(env))
     ensureWrapped()
     const base = await blockViewOf(service)
     return { providers: base.providers, blocked: base.blocked, status: blockStatus(service) }
@@ -202,46 +206,53 @@ export function registerModelBlockRoute(ctx: ModelBlockContext, deps: ModelBlock
 
   /**
    * 执行一个动作并返回最新视图（或结构化失败）。
+   *
+   * The read–merge–write is one transaction on the list's chain
+   * (`withBlockLock`): two concurrent POSTs each merge onto what the other
+   * wrote, instead of both merging onto the same stale copy and the later one
+   * dropping the earlier entry (2026-11-29 field report). Everything that
+   * touches the list — including `reset` and `reload` — goes through the same
+   * chain, so a reset cannot slip between another request's read and write.
    */
   async function applyAction(action: Action, body: Record<string, unknown>): Promise<ModelBlockPostReply['view'] | ModelBlockFailureReply> {
-    // The truth is the file: re-read before an incremental merge so a second
-    // host process (desktop + CLI) or a hand edit is not overwritten from a
-    // stale snapshot.
-    await loadBlock(env)
-    if (action === 'reload') {
-      ensureWrapped()
-      const base = await blockViewOf(service)
-      return { providers: base.providers, blocked: base.blocked, status: blockStatus(service) }
-    }
-    if (action === 'reset') {
-      await clearBlock(env)
-      ensureWrapped()
-      const base = await blockViewOf(service)
-      return { providers: base.providers, blocked: base.blocked, status: blockStatus(service) }
-    }
-    const provider = typeof body['provider'] === 'string' ? body['provider'].trim() : ''
-    if (provider === '') return fail('bad-request', 'provider is required')
-    if (!isKnownProvider(service, currentBlock(), provider)) {
-      return {
-        ok: false,
-        code: 'not-ours',
-        error: `${provider} is not a key-backed provider on this host — manage it from its own settings section`,
+    const outcome = await withBlockLock(async (): Promise<
+      { blocked: ModelBlockPostReply['view']['blocked'] } | ModelBlockFailureReply
+    > => {
+      // The truth is the file: re-read inside the transaction so a second host
+      // process (desktop + CLI) or a hand edit is merged onto, not overwritten
+      // from a stale snapshot.
+      await loadBlock(env)
+      if (action === 'reload') return { blocked: currentBlocked() }
+      if (action === 'reset') {
+        await clearBlockUnlocked(env)
+        return { blocked: currentBlocked() }
       }
-    }
-    if (action === 'set-model' && (typeof body['model'] !== 'string' || body['model'].trim() === '')) {
-      return fail('bad-request', 'model is required')
-    }
-    const blocked = body['blocked']
-    if (typeof blocked !== 'boolean') return fail('bad-request', 'blocked must be true or false')
-    const next = mergeBlock(currentBlock(), action, provider, body, blocked)
-    try {
-      await saveBlock(next, env)
-    } catch (error) {
-      return fail('write-failed', error instanceof Error ? error.message : String(error))
-    }
+      const provider = typeof body['provider'] === 'string' ? body['provider'].trim() : ''
+      if (provider === '') return fail('bad-request', 'provider is required')
+      if (!isKnownProvider(service, currentBlock(), provider)) {
+        return {
+          ok: false,
+          code: 'not-ours',
+          error: `${provider} is not a key-backed provider on this host — manage it from its own settings section`,
+        }
+      }
+      if (action === 'set-model' && (typeof body['model'] !== 'string' || body['model'].trim() === '')) {
+        return fail('bad-request', 'model is required')
+      }
+      const blocked = body['blocked']
+      if (typeof blocked !== 'boolean') return fail('bad-request', 'blocked must be true or false')
+      const next = mergeBlock(currentBlock(), action, provider, body, blocked)
+      try {
+        await saveBlockUnlocked(next, env)
+      } catch (error) {
+        return fail('write-failed', error instanceof Error ? error.message : String(error))
+      }
+      return { blocked: currentBlocked() }
+    })
+    if ('ok' in outcome) return outcome
     ensureWrapped()
     const base = await blockViewOf(service)
-    return { providers: base.providers, blocked: base.blocked, status: blockStatus(service) }
+    return { providers: base.providers, blocked: outcome.blocked, status: blockStatus(service) }
   }
 }
 
@@ -280,7 +291,10 @@ export function mergeBlock(
       models = models.filter(entry => !(entry.provider === provider && entry.model === model))
     }
   }
-  return { version: 1, providers, models }
+  // Canonical order on the way out: the file's order then equals what the GET
+  // builds from the snapshot, so a reply and the file never disagree just
+  // because an entry was appended by whichever request won the race.
+  return listOf(snapshotOf({ version: 1, providers, models }))
 }
 
 /**
@@ -308,6 +322,15 @@ export function isKnownProvider(service: object | undefined, snapshot: BlockSnap
     if (typeof entry !== 'object' || entry === null) return false
     return (entry as { provider?: unknown }).provider === provider
   })
+}
+
+/**
+ * The hidden list as it stands in the snapshot — what the reply and the panel
+ * print, built from the same value the write just swapped in.
+ */
+function currentBlocked(): ModelBlockPostReply['view']['blocked'] {
+  const list = listOf(currentBlock())
+  return { providers: list.providers, models: list.models }
 }
 
 function isAction(value: string): value is Action {
