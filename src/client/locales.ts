@@ -45,6 +45,7 @@ export type ClientLocaleKey =
   | 'acpSelection.loading' | 'acpSelection.empty' | 'acpSelection.noModels' | 'acpSelection.error'
   | 'acpSelection.modelToggleNamed' | 'acpSelection.allOn' | 'acpSelection.custom'
   | 'acpSelection.selectAll' | 'acpSelection.invertAll'
+  | 'acpSelection.enableNamed'
   | 'progress.preparing' | 'progress.loading' | 'progress.ready'
   | 'storagePosture.local'
 
@@ -96,6 +97,7 @@ export const zh: Record<ClientLocaleKey, string> = {
   'acpSelection.retry': '重试',
   'acpSelection.selectAll': '全选',
   'acpSelection.invertAll': '反选',
+  'acpSelection.enableNamed': '启用 {preset}',
   'acpSelection.loading': '正在读取各预设的模型清单……',
   'acpSelection.empty': '这台主机没有列出任何 ACP 预设。',
   'acpSelection.noModels': '这个预设没有可列出的模型。',
@@ -194,6 +196,7 @@ export const en: Record<ClientLocaleKey, string> = {
   'acpSelection.retry': 'Retry',
   'acpSelection.selectAll': 'Select all',
   'acpSelection.invertAll': 'Invert',
+  'acpSelection.enableNamed': 'Enable {preset}',
   'acpSelection.loading': 'Reading each preset’s model list…',
   'acpSelection.empty': 'This host lists no ACP presets.',
   'acpSelection.noModels': 'This preset lists no models.',

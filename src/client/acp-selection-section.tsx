@@ -106,6 +106,41 @@ export type AcpSelectionSlotHost = {
 const NOOP = (): void => {}
 
 /**
+ * 顶层「启用此 agent」总闸的当前状态——纯函数，便于单测、与渲染解耦。
+ *
+ * 一处真相：开 = 该 preset 在白名单管控内（下面逐个勾选生效）；关 = 整个 agent
+ * 这轮不展示任何模型。落盘只有两种「关」的表达，二者都算关：
+ * - `selected === undefined` 永不该是关（没勾过 = 默认全开），所以关只来自
+ *   `custom && selected.length === 0`（显式空名单 []，宿主据此隐藏该 group）；
+ * - 其余（undefined 或 length>0）都是开。
+ * 这样与全选/反选/逐勾不打架：总闸只管「开/关」这一层，逐个勾选只管开着的
+ * 时候下面留哪几个，两层各管一摊，落盘值始终自洽。
+ * @param preset - 该 preset 小节。
+ * @returns 总闸是否处于「开」。
+ */
+export function presetEnabled(preset: AcpSelectionPreset): boolean {
+  return !(preset.custom && preset.selected !== undefined && preset.selected.length === 0)
+}
+
+/**
+ * 顶层总闸切换后该落盘的 id 列表——纯函数，便于单测、与渲染解耦。
+ *
+ * - 关（on=false）：整个 agent 不展示任何模型，落显式空名单 []（复用空名单
+ *   语义，宿主隐藏该 group）。下面的逐个勾选此时被总闸覆盖。
+ * - 开（on=true）：下面勾选生效。当前若是「关」（空名单），回到默认全在
+ *   （全量，persist 会把它落成 undefined = 删文件）；否则保留用户已有的那份
+ *   勾选不动。
+ * @param preset - 该 preset 小节。
+ * @param on - 勾选框目标状态。
+ * @returns 该落盘的 id 列表（空数组 = 关 / 清空；全量 = 回到默认全在）。
+ */
+export function enabledToggleIds(preset: AcpSelectionPreset, on: boolean): readonly string[] {
+  if (!on) return []
+  if (!presetEnabled(preset)) return preset.models.map(model => model.id)
+  return preset.selected ?? preset.models.map(model => model.id)
+}
+
+/**
  * Parse the route reply into a snapshot. A bad shape reads as an error rather
  * than a crash: the section stays on screen showing a retry line.
  */
@@ -203,6 +238,32 @@ export function AcpSelectionPanel(
   }
 
   /**
+   * 顶层「启用此 agent」总闸的当前状态。
+   *
+   * 一处真相：开 = 该 preset 在白名单管控内（下面逐个勾选生效）；关 = 整个 agent
+   * 这轮不展示任何模型。落盘只有两种「关」的表达，二者都算关：
+   * - `selected === undefined` 永不该是关（没勾过 = 默认全开），所以关只来自
+   *   `custom && selected.length === 0`（显式空名单 []，宿主据此隐藏该 group）；
+   * - 其余（undefined 或 length>0）都是开。
+   * 这样与全选/反选/逐勾不打架：总闸只管「开/关」这一层，逐个勾选只管开着的
+   * 时候下面留哪几个，两层各管一摊，落盘值始终自洽。
+   */
+  const isEnabled = (preset: AcpSelectionPreset): boolean => presetEnabled(preset)
+
+  /**
+   * 顶层总闸切换。这是该 preset 唯一能写「空名单」的入口，故也复用单勾取消
+   * 最后一个模型时不发空的那条防零保护：从开到关时若下面原本是全勾（落盘 undefined
+   * 或全量），同样落到全选而不是裸 []，避免宿主把「从未配置」误读成「用户主动
+   * 清空」。反选清空的「允许零模型」仍只走 invertAll 那条路，这里不抢。
+   * @param preset - 该 preset 小节。
+   * @param on - 勾选框目标状态：true = 启用（下面勾选生效），false = 整个 agent 不展示。
+   */
+  const toggleEnabled = (preset: AcpSelectionPreset, on: boolean): void => {
+    if (busy !== null) return
+    persist(preset, enabledToggleIds(preset, on))
+  }
+
+  /**
    * Persist one preset's chosen model subset through the same path as a single
    * checkbox: POST to the host selection route (落盘), then re-publish the model
    * directories and re-read this section.
@@ -216,7 +277,11 @@ export function AcpSelectionPanel(
   const persist = (preset: AcpSelectionPreset, finalIds: readonly string[]): void => {
     if (busy !== null) return
     setBusy(preset.preset)
-    const payload = finalIds.length === preset.models.length ? undefined : finalIds
+    // 空数组（反选清空 / 总闸关）如实落 [] = 该 agent 不展示；等于全量的非空
+    // 名单落 undefined（删文件 = 默认全在）；其余落 finalIds 本身。
+    const payload = finalIds.length === preset.models.length
+      ? undefined
+      : finalIds
     void (saveSelection?.(preset.preset, payload) ?? Promise.resolve())
       .then(() => {
         refreshGlobalCatalog?.()
@@ -297,20 +362,29 @@ export function AcpSelectionPanel(
               {snapshot.presets.map(preset => (
                 <div className={styles.preset} key={preset.preset} data-preset={preset.preset}>
                   <div className={styles.presetHead}>
-                    <span className={styles.presetName}>{preset.name}</span>
+                    <label className={styles.enableToggle}>
+                      <input
+                        type="checkbox"
+                        checked={isEnabled(preset)}
+                        disabled={busy === preset.preset || preset.models.length === 0}
+                        aria-label={fallbackT('acpSelection.enableNamed', { preset: preset.name })}
+                        onChange={event => { toggleEnabled(preset, event.target.checked) }}
+                      />
+                      <span className={styles.presetName}>{preset.name}</span>
+                    </label>
                     <code className={styles.route}>{preset.preset}</code>
                     {preset.models.length > 0 && (
                       <span className={styles.presetActions}>
                         <button
                           type="button"
                           className={styles.action}
-                          disabled={busy === preset.preset}
+                          disabled={busy === preset.preset || !isEnabled(preset)}
                           onClick={() => { selectAll(preset) }}
                         >{fallbackT('acpSelection.selectAll')}</button>
                         <button
                           type="button"
                           className={styles.action}
-                          disabled={busy === preset.preset}
+                          disabled={busy === preset.preset || !isEnabled(preset)}
                           onClick={() => { invertAll(preset) }}
                         >{fallbackT('acpSelection.invertAll')}</button>
                       </span>
@@ -319,14 +393,14 @@ export function AcpSelectionPanel(
                   {preset.models.length === 0
                     ? <p className={styles.note}>{fallbackT('acpSelection.noModels')}</p>
                     : (
-                      <ul className={styles.models}>
+                      <ul className={styles.models} data-disabled={!isEnabled(preset) || undefined}>
                         {preset.models.map(model => (
                           <li key={model.id}>
                             <label>
                               <input
                                 type="checkbox"
-                                checked={checkedIdsOf(preset).has(model.id)}
-                                disabled={busy === preset.preset}
+                                checked={isEnabled(preset) && checkedIdsOf(preset).has(model.id)}
+                                disabled={busy === preset.preset || !isEnabled(preset)}
                                 aria-label={fallbackT('acpSelection.modelToggleNamed', { name: model.name, preset: preset.name })}
                                 onChange={event => { toggle(preset, model.id, event.target.checked) }}
                               />

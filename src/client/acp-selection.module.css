@@ -114,6 +114,18 @@
   gap: 6px;
 }
 
+/* 顶层「启用此 agent」总闸：复选框 + 名字合成一处，开关即小节标题。 */
+.enableToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.enableToggle input {
+  cursor: pointer;
+}
+
 .presetName {
   font-weight: 600;
   font-size: 13px;
@@ -138,6 +150,11 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+/* 总闸关闭时，下面的逐模型勾选被覆盖：整体压暗，和可用的开启态一眼可分。 */
+.models[data-disabled] {
+  opacity: 0.5;
 }
 
 .models li {
