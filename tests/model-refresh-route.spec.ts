@@ -77,7 +77,7 @@ async function callRoute(
     },
   }
   // 模拟请求体：async iterator 逐块给出。
-  const bodyText = init.body ?? JSON.stringify({ preset: 'acp-cursor' })
+  const bodyText = init.body ?? JSON.stringify({ preset: 'acp-grok' })
   const chunksBody = [Buffer.from(bodyText)]
   ;(req as unknown as { [Symbol.asyncIterator](): AsyncIterator<Buffer> })[Symbol.asyncIterator] = async function* () {
     while (chunksBody.length > 0) {
@@ -116,6 +116,14 @@ describe('刷新路由（/acp-agent/models/refresh）', () => {
     expect(answer.body).toEqual({ ok: true, kind: 'upstream', agent: 'cursor', total: 13, added: 10, unverifiedWindow: 4 })
   })
 
+  it('codex 的「已重读」附去 dsh-codex 设置段的提示', async () => {
+    const { route } = rig(refresherOfOf({
+      'acp-codex': async () => ({ ok: true, kind: 'reread', agent: 'codex' }),
+    }))
+    const answer = await callRoute(route, { cookie: 'dsh-session=good', body: JSON.stringify({ preset: 'acp-codex' }) })
+    expect(answer.body).toEqual({ ok: true, kind: 'reread', agent: 'codex', hint: 'codex' })
+  })
+
   it('其它提供方的「已重读」不带提示', async () => {
     const { route } = rig(refresherOfOf({
       'acp-claude': async () => ({ ok: true, kind: 'reread', agent: 'claude' }),
@@ -131,7 +139,7 @@ describe('刷新路由（/acp-agent/models/refresh）', () => {
     expect(answer.body).toEqual({
       ok: false,
       code: 'not-ours',
-      error: 'acp-cursor is mounted by another plugin — refresh it from that plugin\'s settings section',
+      error: 'acp-grok is mounted by another plugin — refresh it from that plugin\'s settings section',
     })
   })
 
@@ -154,7 +162,7 @@ describe('刷新路由（/acp-agent/models/refresh）', () => {
 
   it('刷新器抛错折成 ok:false + 原因', async () => {
     const { route } = rig(refresherOfOf({
-      'acp-cursor': async () => { throw new Error('cursor model probe did not answer within 60000ms') },
+      'acp-grok': async () => { throw new Error('grok model probe did not answer within 60000ms') },
     }))
     const answer = await callRoute(route, { cookie: 'dsh-session=good' })
     expect(answer.status).toBe(200)
@@ -167,10 +175,10 @@ describe('刷新路由（/acp-agent/models/refresh）', () => {
     let runs = 0
     const gate = new Promise<void>(resolve => { release = resolve })
     const { route } = rig(refresherOfOf({
-      'acp-cursor': async () => {
+      'acp-grok': async () => {
         runs += 1
         await gate
-        return { ok: true, kind: 'reread', agent: 'cursor' }
+        return { ok: true, kind: 'reread', agent: 'grok' }
       },
     }))
     const first = callRoute(route, { cookie: 'dsh-session=good' })
@@ -192,17 +200,17 @@ describe('刷新路由（/acp-agent/models/refresh）', () => {
     const gate = new Promise<void>(resolve => { release = resolve })
     const runs: string[] = []
     const { route } = rig(refresherOfOf({
-      'acp-cursor': async () => { runs.push('cursor'); await gate; return { ok: true, kind: 'reread', agent: 'cursor' } },
+      'acp-grok': async () => { runs.push('grok'); await gate; return { ok: true, kind: 'reread', agent: 'grok' } },
       'acp-qoder': async () => ({ ok: true, kind: 'reread', agent: 'qoder' }),
     }))
-    const blocked = callRoute(route, { cookie: 'dsh-session=good', body: JSON.stringify({ preset: 'acp-cursor' }) })
+    const blocked = callRoute(route, { cookie: 'dsh-session=good', body: JSON.stringify({ preset: 'acp-grok' }) })
     await new Promise(resolve => setTimeout(resolve, 0))
     const other = await callRoute(route, { cookie: 'dsh-session=good', body: JSON.stringify({ preset: 'acp-qoder' }) })
     expect((other.body as { ok: boolean }).ok).toBe(true)
     expect((other.body as { code?: string }).code).toBeUndefined()
     release?.()
     await blocked
-    expect(runs).toEqual(['cursor'])
+    expect(runs).toEqual(['grok'])
   })
 
   it('GET 405；无凭据 401——照官方 /api 的分支语义（短体固定）', async () => {

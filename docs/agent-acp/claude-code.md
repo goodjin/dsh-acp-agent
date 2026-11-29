@@ -2,7 +2,6 @@
 
 > 核对时间：2026-10-09 首测；2026-09-14 补充 `initialize` 与终端子协议实测；2026-10-22 复测模型写入路径
 > 状态：**本项目已实现并通过实测**。实现见 `src/dialects/claude.ts`，回归夹具见 `tests/fixtures/captured-frames.json`。
-> 变更（2026-11-29）：codex 已从本插件独立出去（自成一个插件，直连 HTTP），本仓不再有 codex 方言，也不再有 `acp-codex` 预设行与 codex 配额接口。下文 2026-09/10 的实测记录含 codex，保留作历史。
 
 ## 一句话结论
 
@@ -16,7 +15,7 @@ stdio 子进程，命令 `claude-agent-acp`（Node 包 `@agentclientprotocol/cla
 
 ## 接口形状
 
-`initialize → session/new → session/prompt`。**不需要 `authenticate`**——实测它的 `authMethods` 是**空数组**，是四家里唯一不声明任何鉴权方式的。
+`initialize → session/new → session/prompt`。**不需要 `authenticate`**——实测它的 `authMethods` 是**空数组**，是五家里唯一不声明任何鉴权方式的。
 
 `session/new` 返回：
 
@@ -53,7 +52,7 @@ _meta.claudeCode.toolName = "Bash"                    ← 真正的工具名
 
 | 位置 | 说明 |
 |---|---|
-| `content` | 双层嵌套 `[{type:'content', content:{type:'text', text}}]`，与 cursor 同 |
+| `content` | 双层嵌套 `[{type:'content', content:{type:'text', text}}]`，与 grok 同 |
 | `rawOutput` | 最后一帧实测同时带 `content` 和 `rawOutput` |
 | `_meta.claudeCode.toolResponse.stdout` | 实测第三帧**只有**这个，`content` 和 `rawOutput` 都没有 |
 | `_meta.claudeCode.toolResponse.content` | Task 委派的 Agent 工具完成帧；`[{type:'text',text}]`，同样没有 `content` / `rawOutput` |
@@ -89,9 +88,9 @@ _meta.claudeCode.toolName = "Bash"                    ← 真正的工具名
 
 私有扩展：`_meta.claudeCode.promptQueueing: true`（表示支持提示队列）。
 
-**`subagents` 已接**（2026-10-20）：claude-agent-acp 0.76.0 实现了[草案 #1992](https://github.com/agentclientprotocol/agent-client-protocol/pull/1992)外加**异步任务扩展**——Task 委派走 `subagent_spawned` / `subagent_state_update`，后台任务走 `async_task_spawned` / `async_task_progress` / `async_task_state_update`（带进度摘要、token 数、时长、输出文件路径）。投影规则见 [README.md](./README.md) 的帧表；后台任务可能跨回合活着，回合结束仍 running 的结果文本带 `[still running]` 前缀。帧级真机验收已通过（2026-10-20）：Task 委派后 `subagent_spawned`（task 逐字带任务描述）与 `subagent_state_update` 到达并投成 subagent 卡片（3.5 秒完成），原始帧存 `tests/fixtures/captured-subagent-frames.json` 的 `claude` 键、并有单测照它钉死。同一个教训（codex 当年也踩过）：草案字段会被 SDK 剥掉，握手须同时发 `_meta.jetbrains.air` 备用通道（见 README），否则 Agent 工具退成普通卡（失败取证在 `claude-failed` 键）。本轮抓包未触发后台任务，`async_task_*` 的真机帧待一次真实后台命令后补录。
+**`subagents` 已接**（2026-10-20）：claude-agent-acp 0.76.0 实现了[草案 #1992](https://github.com/agentclientprotocol/agent-client-protocol/pull/1992)外加**异步任务扩展**——Task 委派走 `subagent_spawned` / `subagent_state_update`，后台任务走 `async_task_spawned` / `async_task_progress` / `async_task_state_update`（带进度摘要、token 数、时长、输出文件路径）。投影规则见 [README.md](./README.md) 的帧表；后台任务可能跨回合活着，回合结束仍 running 的结果文本带 `[still running]` 前缀。帧级真机验收已通过（2026-10-20）：Task 委派后 `subagent_spawned`（task 逐字带任务描述）与 `subagent_state_update` 到达并投成 subagent 卡片（3.5 秒完成），原始帧存 `tests/fixtures/captured-subagent-frames.json` 的 `claude` 键、并有单测照它钉死。与 codex 同一教训：草案字段会被 SDK 剥掉，握手须同时发 `_meta.jetbrains.air` 备用通道（见 README），否则 Agent 工具退成普通卡（失败取证在 `claude-failed` 键）。本轮抓包未触发后台任务，`async_task_*` 的真机帧待一次真实后台命令后补录。
 
-**已知装饰性重复**：同一次 Task 委派还会来一条 `Agent` 工具的 `tool_call_update`（`_meta.claudeCode.toolResponse.agentId` 指回子会话）。子代理卡片由原生帧负责；这条工具帧目前会多投一张 Agent 工具卡。它不丢结果（`toolResponse.content` 已读），只是重复，与 cursor 的 `task` 工具调用 + 原生子代理帧双卡同类；未做去重。
+**已知装饰性重复**：同一次 Task 委派还会来一条 `Agent` 工具的 `tool_call_update`（`_meta.claudeCode.toolResponse.agentId` 指回子会话）。子代理卡片由原生帧负责；这条工具帧目前会多投一张 Agent 工具卡。它不丢结果（`toolResponse.content` 已读），只是重复，与 grok 的 `spawn_subagent` + subagent 双卡同类；未做去重。
 
 ## 选模型：prompt 里的 `modelId` 不生效，走 `set_config_option`
 
@@ -105,7 +104,7 @@ _meta.claudeCode.toolName = "Bash"                    ← 真正的工具名
 
 ## 权限请求
 
-标准阻塞式，必须用 JSON-RPC 响应回同一个 id。用通知回会静默挂住（同 cursor 那条实测）。
+标准阻塞式，必须用 JSON-RPC 响应回同一个 id。用通知回会静默挂住（同 grok 那条实测）。
 
 实测帧形状见 `tests/client.spec.ts` 与 `tests/approval.spec.ts` 里保存的原样帧。
 

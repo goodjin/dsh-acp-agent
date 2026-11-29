@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { catalogAdapter, providerRoute } from '../src/catalog.ts'
-import { qoderDialect } from '../src/index.ts'
+import { codexDialect, grokDialect } from '../src/index.ts'
 import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
@@ -28,7 +28,7 @@ const CONFIG: PresetConfig = {
 
 const adapter = catalogAdapter(CONFIG, {
   modelsOf: presetId => CONFIG.presets[presetId]?.models ?? [],
-  dialectOf: () => qoderDialect,
+  dialectOf: () => grokDialect,
 })
 
 describe('适配器模型元数据带上下文窗口', () => {
@@ -39,9 +39,9 @@ describe('适配器模型元数据带上下文窗口', () => {
 
   it('没声明窗口的模型不带 context 字段（宿主按未声明处理）', async () => {
     const bare = catalogAdapter({
-      presets: { 'acp-claude': { agent: 'claude', models: [{ id: 'claude-opus-4', name: 'Claude Opus 4' }] } },
-    }, { modelsOf: () => [], dialectOf: () => qoderDialect })
-    const resolved = await bare.resolveModel(providerRoute('acp-claude'), 'claude-opus-4')
+      presets: { 'acp-codex': { agent: 'codex', models: [{ id: 'gpt-6.1-sol', name: '6.1 Sol' }] } },
+    }, { modelsOf: () => [], dialectOf: () => codexDialect })
+    const resolved = await bare.resolveModel(providerRoute('acp-codex'), 'gpt-6.1-sol')
     expect(resolved.context).toBeUndefined()
   })
 })

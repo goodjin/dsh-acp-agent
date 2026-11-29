@@ -13,20 +13,20 @@ import { describe, expect, it } from 'vitest'
 import { decideSelection, pendingSelectionOf, selectionModelsOf, selectionOf } from '../src/model-selection.ts'
 
 const CONFIG = {
-  presetId: 'acp-cursor',
-  models: [{ id: 'cursor-4.7' }, { id: 'cursor-4.6' }, { id: 'cursor-4.5' }],
+  presetId: 'acp-grok',
+  models: [{ id: 'grok-4.7' }, { id: 'grok-4.6' }, { id: 'grok-4.5' }],
 }
 
 describe('pendingSelectionOf', () => {
   it('reads a pending selection out of the projection state', () => {
     expect(pendingSelectionOf({
-      lastUsed: { provider: 'acp:acp-cursor', model: 'cursor-4.7' },
+      lastUsed: { provider: 'acp:acp-grok', model: 'grok-4.7' },
       pending: { provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: 'high' },
     })).toEqual({ provider: 'deepseek-official', model: 'deepseek-v4-pro', reasoningEffort: 'high' })
   })
 
   it('reads nothing when the selection was already consumed', () => {
-    expect(pendingSelectionOf({ lastUsed: { provider: 'acp:acp-cursor', model: 'cursor-4.7' }, pending: null })).toBeUndefined()
+    expect(pendingSelectionOf({ lastUsed: { provider: 'acp:acp-grok', model: 'grok-4.7' }, pending: null })).toBeUndefined()
   })
 
   it('reads nothing from a state this host does not compose', () => {
@@ -41,9 +41,9 @@ describe('selectionModelsOf', () => {
     // The picker serves what `session/new` reported. A model added after this
     // row mounted is in the picker but not in the configured list; judging by
     // the configured list would refuse a pick the user can see.
-    const models = selectionModelsOf(CONFIG.models, [{ id: 'cursor-9' }])
-    expect(decideSelection({ presetId: 'acp-cursor', models }, { provider: 'acp:acp-cursor', model: 'cursor-9' }))
-      .toEqual({ kind: 'own', modelId: 'cursor-9' })
+    const models = selectionModelsOf(CONFIG.models, [{ id: 'grok-9' }])
+    expect(decideSelection({ presetId: 'acp-grok', models }, { provider: 'acp:acp-grok', model: 'grok-9' }))
+      .toEqual({ kind: 'own', modelId: 'grok-9' })
   })
 
   it('lets an empty report replace the configured list', () => {
@@ -60,8 +60,8 @@ describe('selectionModelsOf', () => {
 
 describe('decideSelection', () => {
   it('serves a selection this preset routes and names', () => {
-    expect(decideSelection(CONFIG, { provider: 'acp:acp-cursor', model: 'cursor-4.6' }))
-      .toEqual({ kind: 'own', modelId: 'cursor-4.6' })
+    expect(decideSelection(CONFIG, { provider: 'acp:acp-grok', model: 'grok-4.6' }))
+      .toEqual({ kind: 'own', modelId: 'grok-4.6' })
   })
 
   it('reads a bare selection value, as the host default reports it', () => {
@@ -77,9 +77,9 @@ describe('decideSelection', () => {
     // instead of refusing — refusing here would make scenario 1 impossible.
     expect(decideSelection(CONFIG, { provider: 'deepseek-official', model: 'deepseek-v4-pro' }, 'host-default'))
       .toEqual({ kind: 'none' })
-    expect(decideSelection(CONFIG, { provider: 'acp:acp-qoder', model: 'qoder-max' }, 'host-default'))
+    expect(decideSelection(CONFIG, { provider: 'acp:acp-codex', model: 'gpt-5.2' }, 'host-default'))
       .toEqual({ kind: 'none' })
-    expect(decideSelection(CONFIG, { provider: 'acp:acp-cursor', model: 'dropped-model' }, 'host-default'))
+    expect(decideSelection(CONFIG, { provider: 'acp:acp-grok', model: 'dropped-model' }, 'host-default'))
       .toEqual({ kind: 'none' })
   })
 
@@ -90,7 +90,7 @@ describe('decideSelection', () => {
     expect(decision.kind).toBe('refuse')
     if (decision.kind !== 'refuse') return
     expect(decision.reason).toContain('deepseek-official / deepseek-v4-pro')
-    expect(decision.reason).toContain('acp-cursor')
+    expect(decision.reason).toContain('acp-grok')
     expect(decision.reason).toContain('新建')
   })
 
@@ -98,21 +98,21 @@ describe('decideSelection', () => {
     // Two ACP rows can be live at once. The follow should have moved the
     // session; when it could not — the target preset not on this host, or the
     // session started — the turn says what stood in the way.
-    const decision = decideSelection(CONFIG, { provider: 'acp:acp-qoder', model: 'qoder-max' })
+    const decision = decideSelection(CONFIG, { provider: 'acp:acp-codex', model: 'gpt-5.2' })
     expect(decision.kind).toBe('refuse')
     if (decision.kind !== 'refuse') return
-    expect(decision.reason).toContain('acp-qoder')
+    expect(decision.reason).toContain('acp-codex')
     expect(decision.reason).toContain('自动切换没有发生')
   })
 
   it('refuses this preset route naming a model the preset never advertised', () => {
     // The picker shows every catalog group; "provider matches" alone would let
     // a model this agent never offered through.
-    const decision = decideSelection(CONFIG, { provider: 'acp:acp-cursor', model: 'cursor-4.7-fast' })
+    const decision = decideSelection(CONFIG, { provider: 'acp:acp-grok', model: 'grok-4.7-fast' })
     expect(decision.kind).toBe('refuse')
     if (decision.kind !== 'refuse') return
-    expect(decision.reason).toContain('cursor-4.7-fast')
-    expect(decision.reason).toContain('cursor-4.5')
+    expect(decision.reason).toContain('grok-4.7-fast')
+    expect(decision.reason).toContain('grok-4.5')
   })
 
   it('says so honestly when the preset declares no models at all', () => {
@@ -124,29 +124,29 @@ describe('decideSelection', () => {
 
   it('serves a base-model pick even when the preset only declares suffixed ids', () => {
     // 思考强度已被收进 reasoning.efforts，picker 选的是基础 id
-    // （qoder-max）。选择层必须按基础 id 认账并原样放行基础 id——
+    // （gpt-6-astra）。选择层必须按基础 id 认账并原样放行基础 id——
     // effort 走 DSH 自己的 reasoningEffort 字段，不经过这一层，所以这里返回
     // 的 modelId 就是基础 id，不带任何 [后缀]。
-    const efforted = { presetId: 'acp-qoder', models: [{ id: 'qoder-max[low]' }, { id: 'qoder-max[high]' }] }
-    const decision = decideSelection(efforted, { provider: 'acp:acp-qoder', model: 'qoder-max' })
+    const codex = { presetId: 'acp-codex', models: [{ id: 'gpt-6-astra[low]' }, { id: 'gpt-6-astra[high]' }] }
+    const decision = decideSelection(codex, { provider: 'acp:acp-codex', model: 'gpt-6-astra' })
     expect(decision.kind).toBe('own')
-    if (decision.kind === 'own') expect(decision.modelId).toBe('qoder-max')
+    if (decision.kind === 'own') expect(decision.modelId).toBe('gpt-6-astra')
   })
 
   it('matches a suffixed pick to its base entry, serving the declared wire id', () => {
     // 一个仍带 [后缀] 的旧选择（或 host default）也要认账：按基础 id 对上声明项，
     // 返回声明的那条带后缀的 wire id——agent 只认它。
-    const efforted = { presetId: 'acp-qoder', models: [{ id: 'qoder-max[low]' }, { id: 'qoder-max[high]' }] }
-    const decision = decideSelection(efforted, { provider: 'acp:acp-qoder', model: 'qoder-max[high]' })
+    const codex = { presetId: 'acp-codex', models: [{ id: 'gpt-6-astra[low]' }, { id: 'gpt-6-astra[high]' }] }
+    const decision = decideSelection(codex, { provider: 'acp:acp-codex', model: 'gpt-6-astra[high]' })
     expect(decision.kind).toBe('own')
-    if (decision.kind === 'own') expect(decision.modelId).toBe('qoder-max[high]')
+    if (decision.kind === 'own') expect(decision.modelId).toBe('gpt-6-astra[high]')
   })
 
   it('强度走会话级选项的 agent：选档后 modelId 仍是裸 id，不拼 [后缀]', () => {
-    // claude 这类 agent 的模型 id 本身不带强度，档位由 preset 声明、通过
-    // reasoningEffort 单独下发（claude 由 runner 写 session/set_config_option）。
+    // claude / grok 的模型 id 本身不带强度，档位由 preset 声明、通过
+    // reasoningEffort 单独下发（claude/grok 由 runner 写 session/set_config_option）。
     // 拼成 `opus[high]` 会被 agent 当成不存在的模型。
-    for (const presetId of ['acp-claude']) {
+    for (const presetId of ['acp-claude', 'acp-grok']) {
       const declared = { presetId, models: [{ id: 'some-model' }] }
       const decision = decideSelection(declared, {
         provider: `acp:${presetId}`,
@@ -162,8 +162,8 @@ describe('decideSelection', () => {
   })
 
   it('still refuses a base model the preset never advertised at any effort', () => {
-    const efforted = { presetId: 'acp-qoder', models: [{ id: 'qoder-max[low]' }, { id: 'qoder-max[high]' }] }
-    const decision = decideSelection(efforted, { provider: 'acp:acp-qoder', model: 'qoder-unknown' })
+    const codex = { presetId: 'acp-codex', models: [{ id: 'gpt-6-astra[low]' }, { id: 'gpt-6-astra[high]' }] }
+    const decision = decideSelection(codex, { provider: 'acp:acp-codex', model: 'gpt-9-unknown' })
     expect(decision.kind).toBe('refuse')
   })
 })

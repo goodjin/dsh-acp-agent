@@ -1,15 +1,14 @@
 /**
- * Live terminal output streaming for the bash cards.
+ * Live terminal output streaming for grok's bash cards.
  *
- * An agent that delegates shell execution to the client does it over the
- * terminal sub-protocol. Without streaming, the UI shows nothing until the
- * process exits and the agent relays the output in a tool_call_update. With
- * streaming, output appears as it arrives — the same experience the agent's
- * own UI gives.
+ * grok delegates shell execution to the client via the terminal sub-protocol.
+ * Without streaming, the UI shows nothing until the process exits and grok
+ * relays the output in a tool_call_update. With streaming, output appears as
+ * it arrives — the same experience grok's own UI gives.
  */
 
 import type { AcpFrame } from '../src/index.ts'
-import { cursorDialect } from '../src/index.ts'
+import { grokDialect } from '../src/index.ts'
 import { describe, expect, it } from 'vitest'
 import { AcpTurnRunner } from '../src/runner.ts'
 import type { AcpClientPort } from '../src/runner.ts'
@@ -27,14 +26,14 @@ const update = (fields: Record<string, unknown>): AcpFrame['params'] => ({
   update: fields,
 })
 
-/** The opening frame of a bash command card. */
+/** grok's run_terminal_command opening frame. */
 const bashOpenFrame: AcpFrame = {
   jsonrpc: '2.0',
   method: 'session/update',
   params: update({
     sessionUpdate: 'tool_call',
     toolCallId: 'call-bash-1',
-    title: 'bash',
+    title: 'run_terminal_command',
     rawInput: { command: 'echo hello' },
   }),
 }
@@ -97,7 +96,7 @@ function harness(): Harness {
   const { write, appends } = recordingWrite()
   const runner = new AcpTurnRunner(client, {
     cwd: '/tmp',
-    dialect: cursorDialect,
+    dialect: grokDialect,
   })
 
   const running = runner.run(DECISION, {
@@ -125,7 +124,7 @@ describe('live terminal output streaming', () => {
     const h = harness()
     await h.started()
 
-    // The agent announces the bash tool call.
+    // grok announces the bash tool call.
     h.push([bashOpenFrame])
 
     // The opening card should be written (as tool/call for the opening).
@@ -182,7 +181,7 @@ describe('live terminal output streaming', () => {
     h.push([bashOpenFrame])
     h.emitTerminalOutput('term-1', 'done\n')
     h.emitTerminalExit('term-1', 0)
-    // The agent relays its own completion after the terminal exit.
+    // grok relays its own completion after the terminal exit.
     h.push([{
       jsonrpc: '2.0',
       method: 'session/update',

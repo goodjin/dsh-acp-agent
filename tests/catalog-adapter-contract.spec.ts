@@ -12,19 +12,19 @@
 
 import { describe, expect, it } from 'vitest'
 import { catalogAdapter, providerRoute } from '../src/catalog.ts'
-import { qoderDialect } from '../src/index.ts'
+import { grokDialect } from '../src/index.ts'
 import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
   presets: {
-    'acp-qoder': { agent: 'qoder', url: 'ws://127.0.0.1:2419', model: 'qoder-max' },
+    'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419', model: 'grok-4.7' },
   },
 }
 
-const modelsOf = () => [{ id: 'qoder-max', name: 'GPT-6-Astra' }]
+const modelsOf = () => [{ id: 'grok-4.7', name: 'Grok 4.7' }]
 
 /** The adapter as the host sees it: the object it registered. */
-const adapter = catalogAdapter(CONFIG, { modelsOf, dialectOf: () => qoderDialect })
+const adapter = catalogAdapter(CONFIG, { modelsOf, dialectOf: () => grokDialect })
 
 /** The methods the host calls without asking whether they exist. */
 const HOST_CALLED = [
@@ -46,14 +46,14 @@ describe('acp 目录适配器与宿主的契约', () => {
 
   it('图像计价：本路由不声明（undefined 即「没有」，宿主据此用自己的中性估算）', () => {
     const pricing = (adapter as unknown as { imageRequestPricing: (p: string, m: string) => unknown })
-      .imageRequestPricing('acp:acp-qoder', 'qoder-max')
+      .imageRequestPricing('acp:acp-grok', 'grok-4.7')
     expect(pricing).toBeUndefined()
   })
 
   it('图像投影：沿用宿主默认——尺寸与字节上限原样交出去', () => {
     const target = (adapter as unknown as {
       imageRequestTarget: (p: string, m: string, image: unknown) => unknown
-    }).imageRequestTarget('acp:acp-qoder', 'qoder-max', { width: 640, height: 480, bytes: 4096 })
+    }).imageRequestTarget('acp:acp-grok', 'grok-4.7', { width: 640, height: 480, bytes: 4096 })
     expect(target).toEqual({ width: 640, height: 480, maxBytes: 4096 })
   })
 })

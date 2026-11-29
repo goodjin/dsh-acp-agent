@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest'
 import { chmodSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { claudeDialect, cursorDialect, qoderDialect } from '../src/index.ts'
+import { claudeDialect, codexDialect, grokDialect } from '../src/index.ts'
 import { makeSessionFactory } from '../src/factory.ts'
 import { Config as EntryConfig } from '../src/entry.ts'
 import type { AcpTransport } from '../src/index.ts'
@@ -19,9 +19,9 @@ import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
   presets: {
-    'acp-cursor': { agent: 'cursor', url: 'ws://127.0.0.1:2419', model: 'cursor-4.7' },
+    'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419', model: 'grok-4.7' },
     'acp-claude': { agent: 'claude', command: 'claude-agent-acp', mode: 'default' },
-    'acp-qoder': { agent: 'qoder', command: 'qoder' },
+    'acp-codex': { agent: 'codex', command: 'codex-acp' },
   },
 }
 
@@ -30,9 +30,9 @@ const deps = { answerPermission: async () => ({ outcome: 'reject' as const }) }
 describe('makeSessionFactory', () => {
   it('gives each agent its own dialect', () => {
     const factory = makeSessionFactory(CONFIG, deps)
-    expect(factory.dialectFor('acp-cursor', CONFIG.presets['acp-cursor']!)).toBe(cursorDialect)
+    expect(factory.dialectFor('acp-grok', CONFIG.presets['acp-grok']!)).toBe(grokDialect)
     expect(factory.dialectFor('acp-claude', CONFIG.presets['acp-claude']!)).toBe(claudeDialect)
-    expect(factory.dialectFor('acp-qoder', CONFIG.presets['acp-qoder']!)).toBe(qoderDialect)
+    expect(factory.dialectFor('acp-codex', CONFIG.presets['acp-codex']!)).toBe(codexDialect)
   })
 
   it('refuses an agent it does not drive, rather than guessing a dialect', () => {
@@ -56,16 +56,16 @@ describe('makeSessionFactory', () => {
     const transport = recordingTransport()
     const reports: { presetId: string; models: unknown }[] = []
     const factory = makeSessionFactory(
-      { presets: { 'acp-cursor': { agent: 'cursor', url: 'ws://127.0.0.1:2419' } } },
+      { presets: { 'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419' } } },
       { ...deps, transport: () => transport, onRuntimeModels: (presetId, models) => { reports.push({ presetId, models }) } },
     )
-    const session = await factory.open('acp-cursor', { cwd: '/tmp' })
+    const session = await factory.open('acp-grok', { cwd: '/tmp' })
     void session.run(
       { kind: 'enter', messages: [] },
       { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 },
     )
     // Answer the handshake in order: initialize, then session/new with the
-    // model list.
+    // grok-shaped model list.
     for (const frame of transport.sent) {
       const request = JSON.parse(frame) as { id?: number; method?: string }
       if (request.id === undefined) continue
@@ -75,7 +75,7 @@ describe('makeSessionFactory', () => {
       transport.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }))
       await flush()
     }
-    expect(reports).toEqual([{ presetId: 'acp-cursor', models: [{ id: 'm1', name: 'M1' }] }])
+    expect(reports).toEqual([{ presetId: 'acp-grok', models: [{ id: 'm1', name: 'M1' }] }])
   })
 })
 
@@ -106,10 +106,10 @@ describe('连接死亡的转播', () => {
     // the transport would silently steal the client's slot.
     const transport = killableTransport()
     const factory = makeSessionFactory(
-      { presets: { 'acp-cursor': { agent: 'cursor', url: 'ws://127.0.0.1:2419' } } },
+      { presets: { 'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419' } } },
       { ...deps, transport: () => transport },
     )
-    const session = await factory.open('acp-cursor', { cwd: '/tmp' })
+    const session = await factory.open('acp-grok', { cwd: '/tmp' })
     const seenBySession: string[] = []
     session.onDead(reason => { seenBySession.push(reason) })
 
@@ -121,19 +121,19 @@ describe('连接死亡的转播', () => {
       { kind: 'enter', messages: [] },
       { sessionId: 's1', position: { turn: 1, step: 1 }, produce: () => [], write: () => 1 },
     )
-    transport.die('acp agent cursor-4.7 exited (code=1 signal=none)')
+    transport.die('acp agent grok-4.7 exited (code=1 signal=none)')
     const result = await pending
     expect(result.end).toMatchObject({ kind: 'error', error: { code: 'ACP_CONNECTION' } })
-    expect(seenBySession).toEqual(['acp agent cursor-4.7 exited (code=1 signal=none)'])
+    expect(seenBySession).toEqual(['acp agent grok-4.7 exited (code=1 signal=none)'])
   })
 
   it('会话自己关掉时不再报告死亡', async () => {
     const transport = killableTransport()
     const factory = makeSessionFactory(
-      { presets: { 'acp-cursor': { agent: 'cursor', url: 'ws://127.0.0.1:2419' } } },
+      { presets: { 'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419' } } },
       { ...deps, transport: () => transport },
     )
-    const session = await factory.open('acp-cursor', { cwd: '/tmp' })
+    const session = await factory.open('acp-grok', { cwd: '/tmp' })
     const deaths: string[] = []
     session.onDead(reason => { deaths.push(reason) })
     session.close()
@@ -240,8 +240,8 @@ describe('看门狗时限经过宿主配置校验', () => {
     // 静默消失，网关退回默认的 120000——「超时时间不准」的根源。列了字段
     // 还不够，值必须一路留到建预设的地方。
     const preset = EntryConfig({
-      presetId: 'acp-qoder',
-      agent: 'qoder',
+      presetId: 'acp-codex',
+      agent: 'codex',
       stallMs: 300_000,
       totalMs: 3_600_000,
       warnMs: 60_000,
@@ -256,7 +256,7 @@ describe('看门狗时限经过宿主配置校验', () => {
   })
 
   it('旧行里的 answerTimeoutMs 别名同样保留', () => {
-    const preset = EntryConfig({ presetId: 'acp-qoder', agent: 'qoder', answerTimeoutMs: 600_000 })
+    const preset = EntryConfig({ presetId: 'acp-codex', agent: 'codex', answerTimeoutMs: 600_000 })
     expect(preset.answerTimeoutMs).toBe(600_000)
   })
 })
@@ -281,9 +281,10 @@ describe('拉起外部 agent 时补齐 ACP 所需的参数', () => {
       .toEqual(['acp', '--trust'])
   })
 
-  it('claude 的二进制本身就是 ACP 服务，不加参数', async () => {
-    // claude-agent-acp 启动即服务；给它加参数反而会启动错的东西。
+  it('claude 与 codex 的二进制本身就是 ACP 服务，不加参数', async () => {
+    // claude-agent-acp / codex-acp 启动即服务；给它们加参数反而会启动错的东西。
     expect(await spawnArgvOf({ presets: { 'acp-claude': { agent: 'claude' } } }, 'acp-claude')).toEqual([])
+    expect(await spawnArgvOf({ presets: { 'acp-codex': { agent: 'codex' } } }, 'acp-codex')).toEqual([])
   })
 
   it('子进程开在这次给出的项目目录，预设上写死的目录不另算', async () => {
@@ -292,10 +293,10 @@ describe('拉起外部 agent 时补齐 ACP 所需的参数', () => {
     const binary = recordingCwd()
     const project = mkdtempSync(join(tmpdir(), 'acp-agent-project-'))
     const factory = makeSessionFactory(
-      { presets: { 'acp-qoder': { agent: 'qoder', command: binary.command, cwd: '/Users/good/Documents/deepseek-harness' } } },
+      { presets: { 'acp-codex': { agent: 'codex', command: binary.command, cwd: '/Users/good/Documents/deepseek-harness' } } },
       deps,
     )
-    const session = await factory.open('acp-qoder', { cwd: project })
+    const session = await factory.open('acp-codex', { cwd: project })
     const dead = new Promise<void>(resolve => { session.onDead(() => { resolve() }) })
     await session.run(
       { kind: 'enter', messages: [] },
@@ -307,10 +308,10 @@ describe('拉起外部 agent 时补齐 ACP 所需的参数', () => {
 
   it('没有给出项目目录就拒绝打开，不会落到本进程的目录', async () => {
     const factory = makeSessionFactory(
-      { presets: { 'acp-qoder': { agent: 'qoder', command: 'qoder' } } },
+      { presets: { 'acp-codex': { agent: 'codex', command: 'codex-acp' } } },
       deps,
     )
-    await expect(factory.open('acp-qoder', { cwd: '' })).rejects.toThrow(/没有工作区/)
+    await expect(factory.open('acp-codex', { cwd: '' })).rejects.toThrow(/没有工作区/)
   })
 
   it('配置显式写了参数时以配置为准，不再补默认值', async () => {
@@ -410,10 +411,10 @@ describe('makeSessionFactory 诊断信标', () => {
   it('打开的会话透传传输层活动信标', async () => {
     const transport = beaconTransport()
     const factory = makeSessionFactory(
-      { presets: { 'acp-cursor': { agent: 'cursor', url: 'ws://127.0.0.1:2419' } } },
+      { presets: { 'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419' } } },
       { ...deps, transport: () => transport },
     )
-    const session = await factory.open('acp-cursor', { cwd: '/tmp' })
+    const session = await factory.open('acp-grok', { cwd: '/tmp' })
     expect(session.diagnostics().stderrTail).toEqual([])
     transport.advance({ frameAt: 111, diagnosticAt: 222, tail: ['tls handshake eof'] })
     const diagnostics = session.diagnostics()

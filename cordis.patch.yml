@@ -1,7 +1,7 @@
 # @goodjin2/dsh-acp-agent 的挂载配置。
 #
 # 这是 ACP 接入层 + preset 框架的浏览器/宿主组合行。它把外部 agent
-# （claude/cursor 走 ACP）接进 DSH，并提供名册过滤器与各家配额胶囊后端。
+# （codex/claude/grok/cursor 走 ACP）接进 DSH，并提供名册过滤器与各家配额胶囊后端。
 # zcode / minimax 两条模型行已拆成独立仓（dsh-zcode / dsh-minimax）。
 #
 # 历史上这些挂载行住在 threadharbor（@goodjin2/dsh-threadharbor）的
@@ -34,17 +34,30 @@
       config:
         clientOnly: true
         presetId: acp-agent-client
-        agent: cursor
+        agent: codex
     # 名册过滤器不点名。每个要藏起的 preset 在自己的 binding 上打
     # hideFromRoster: true；过滤器只认这个标记（以及行上的同名字段）。
     # 新增 agent 只要打标记，不必改过滤器配置。内部 list() 仍不过滤。
     - id: acp-agent-roster-filter
       name: '@goodjin2/dsh-acp-agent/roster-filter'
+    # Codex（ChatGPT 套餐）额度接口：宿主读本机 ~/.codex 登录令牌问一次官方
+    # usage 只读接口，把主/次窗口（时长决定标签）与按量积分发回；没登录就
+    # 不出数据，浏览器侧按 acp:acp-codex 画胶囊（令牌不出宿主，30 秒缓存）。
+    - id: acp-agent-codex-quota
+      name: '@goodjin2/dsh-acp-agent/codex-quota'
     # Claude（Anthropic 官方订阅）额度接口：宿主读本机官方 OAuth 令牌（文件或
     # 钥匙串）问一次 oauth usage，把 5 小时/7 天两档发回；走中转站没登官方的
     # 机器上没有凭据，胶囊安静地不出现（上游接口自带 429 冷却，缓存 2 分钟）。
     - id: acp-agent-claude-quota
       name: '@goodjin2/dsh-acp-agent/claude-quota'
+    # Grok（grok-cli 的 SuperGrok/GrokPro 套餐）额度接口：宿主读本机
+    # ~/.grok/auth.json 的 OAuth 令牌问一次 grok-cli 代理域的
+    # /v1/billing?format=credits（周窗 + creditUsagePercent）与
+    # /v1/user?include=subscription（档位，进悬停提示）。令牌约一小时过期、
+    # CLI 自己续；过期/没登录就折成 ok:false，胶囊安静地不出现（30 秒缓存）。
+    # 必须走 cli-chat-proxy.grok.com：直接打 grok.com 被 Cloudflare 盾拦。
+    - id: acp-agent-grok-quota
+      name: '@goodjin2/dsh-acp-agent/grok-quota'
     # 外部 agent 委派回调路由：桥接进程（bridge/dsh-acp-mcp-bridge.mjs，由外部 agent
     # 自己拉起）把 delegate 工具调用 POST 到这里，本校验行配置令牌后转交宿主服务
     # superpowers.delegation。鉴权不走 connection.admit（那是浏览器 cookie 面；
@@ -83,6 +96,223 @@
     # 否则只能一键恢复。与 ACP 勾选路由（/acp-agent/selection）是两套机制。
     - id: acp-agent-model-block-route
       name: '@goodjin2/dsh-acp-agent/model-block-route'
+    - id: acp-codex
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: acp-codex
+        name: Codex
+        order: 20
+        plugins:
+          - id: acp-codex-binding
+            name: '@goodjin2/dsh-acp-agent'
+            config:
+              presetId: acp-codex
+              agent: codex
+              hideFromRoster: true
+              command: /Users/good/.local/bin/codex-acp
+              # 静默看门狗的期限放宽到 5 分钟（默认 120 秒）。
+              #
+              # 2026-10-21 桌面版现场：codex 在大仓里干活（一万个文件的索引）
+              # 时，工具结果落地后它要等模型的下一次回答；这一等常常超过两分钟，
+              # 而它在等的时候不吐任何帧——在外面看与「卡死」一模一样，120 秒的
+              # 看门狗就把这一轮杀了（同一会话当天四次 ACP_STALLED）。进程没死、
+              # stderr 也是空的，它只是在等。
+              stallMs: 300000
+              # 不写 cwd。写了也会被忽略。
+              # 外部会话只用这条 DSH 会话自己的工作区；没有工作区就不开工。
+              # mode 留空 = 该构建的默认 agent（"Approve for me"）。
+              # 清单 = 2026-11-01 真机探针（对该命令做一次真实
+              # initialize + session/new）读到的 models.availableModels，
+              # 一字不差。codex-acp 2.5.0（自带 codex CLI 0.165.0）：
+              # 46 个组合 id，含 6.1 系列；首报落地后选择器以运行时报告为准。
+              # 上下文窗口取自本机 codex 的模型清单（~/.codex/models_cache.json 的
+              # context_window 字段，逐模型核对）。不写，宿主压缩要不到窗口，切到
+              # 这些模型会以 "no context capacity" 失败（2026-11-07 现场）。
+              models:
+                - id: "gpt-6.1-sol[low]"
+                  contextWindow: 1100000
+                  name: "6.1 Sol (low)"
+                  description: "Latest workhorse model for coding and everyday work. Fast responses with lighter reasoning"
+                - id: "gpt-6.1-sol[medium]"
+                  contextWindow: 1100000
+                  name: "6.1 Sol (medium)"
+                  description: "Latest workhorse model for coding and everyday work. Balances speed and reasoning depth for everyday tasks"
+                - id: "gpt-6.1-sol[high]"
+                  contextWindow: 1100000
+                  name: "6.1 Sol (high)"
+                  description: "Latest workhorse model for coding and everyday work. Greater reasoning depth for complex problems"
+                - id: "gpt-6.1-sol[xhigh]"
+                  contextWindow: 1100000
+                  name: "6.1 Sol (xhigh)"
+                  description: "Latest workhorse model for coding and everyday work. Extra high reasoning depth for complex problems"
+                - id: "gpt-6.1-sol[max]"
+                  contextWindow: 1100000
+                  name: "6.1 Sol (max)"
+                  description: "Latest workhorse model for coding and everyday work. Maximum reasoning depth for the hardest problems"
+                - id: "gpt-6.1-sol[ultra]"
+                  contextWindow: 1100000
+                  name: "6.1 Sol (ultra)"
+                  description: "Latest workhorse model for coding and everyday work. Maximum reasoning with automatic task delegation"
+                - id: "gpt-6-astra[low]"
+                  contextWindow: 1100000
+                  name: "6 Astra (low)"
+                  description: "Frontier intelligence for the most demanding tasks. Fast responses with lighter reasoning"
+                - id: "gpt-6-astra[medium]"
+                  contextWindow: 1100000
+                  name: "6 Astra (medium)"
+                  description: "Frontier intelligence for the most demanding tasks. Balances speed and reasoning depth for everyday tasks"
+                - id: "gpt-6-astra[high]"
+                  contextWindow: 1100000
+                  name: "6 Astra (high)"
+                  description: "Frontier intelligence for the most demanding tasks. Greater reasoning depth for complex problems"
+                - id: "gpt-6-astra[xhigh]"
+                  contextWindow: 1100000
+                  name: "6 Astra (xhigh)"
+                  description: "Frontier intelligence for the most demanding tasks. Extra high reasoning depth for complex problems"
+                - id: "gpt-6-astra[max]"
+                  contextWindow: 1100000
+                  name: "6 Astra (max)"
+                  description: "Frontier intelligence for the most demanding tasks. Maximum reasoning depth for the hardest problems"
+                - id: "gpt-6-astra[ultra]"
+                  contextWindow: 1100000
+                  name: "6 Astra (ultra)"
+                  description: "Frontier intelligence for the most demanding tasks. Maximum reasoning with automatic task delegation"
+                - id: "gpt-6.1-terra[low]"
+                  contextWindow: 1100000
+                  name: "6.1 Terra (low)"
+                  description: "GPT-6.1 Terra Codex model. Fast responses with lighter reasoning"
+                - id: "gpt-6.1-terra[medium]"
+                  contextWindow: 1100000
+                  name: "6.1 Terra (medium)"
+                  description: "GPT-6.1 Terra Codex model. Balances speed and reasoning depth for everyday tasks"
+                - id: "gpt-6.1-terra[high]"
+                  contextWindow: 1100000
+                  name: "6.1 Terra (high)"
+                  description: "GPT-6.1 Terra Codex model. Greater reasoning depth for complex problems"
+                - id: "gpt-6.1-terra[xhigh]"
+                  contextWindow: 1100000
+                  name: "6.1 Terra (xhigh)"
+                  description: "GPT-6.1 Terra Codex model. Extra high reasoning depth for complex problems"
+                - id: "gpt-6.1-terra[max]"
+                  contextWindow: 1100000
+                  name: "6.1 Terra (max)"
+                  description: "GPT-6.1 Terra Codex model. Maximum reasoning depth for the hardest problems"
+                - id: "gpt-6.1-terra[ultra]"
+                  contextWindow: 1100000
+                  name: "6.1 Terra (ultra)"
+                  description: "GPT-6.1 Terra Codex model. Maximum reasoning with automatic task delegation"
+                - id: "gpt-6-sol[low]"
+                  contextWindow: 1100000
+                  name: "6 Sol (low)"
+                  description: "Previous generation workhorse model. Fast responses with lighter reasoning"
+                - id: "gpt-6-sol[medium]"
+                  contextWindow: 1100000
+                  name: "6 Sol (medium)"
+                  description: "Previous generation workhorse model. Balances speed and reasoning depth for everyday tasks"
+                - id: "gpt-6-sol[high]"
+                  contextWindow: 1100000
+                  name: "6 Sol (high)"
+                  description: "Previous generation workhorse model. Greater reasoning depth for complex problems"
+                - id: "gpt-6-sol[xhigh]"
+                  contextWindow: 1100000
+                  name: "6 Sol (xhigh)"
+                  description: "Previous generation workhorse model. Extra high reasoning depth for complex problems"
+                - id: "gpt-6-sol[max]"
+                  contextWindow: 1100000
+                  name: "6 Sol (max)"
+                  description: "Previous generation workhorse model. Maximum reasoning depth for the hardest problems"
+                - id: "gpt-6-sol[ultra]"
+                  contextWindow: 1100000
+                  name: "6 Sol (ultra)"
+                  description: "Previous generation workhorse model. Maximum reasoning with automatic task delegation"
+                - id: "gpt-6-luna[low]"
+                  contextWindow: 1100000
+                  name: "6 Luna (low)"
+                  description: "Fast and affordable model for easier tasks. Fast responses with lighter reasoning"
+                - id: "gpt-6-luna[medium]"
+                  contextWindow: 1100000
+                  name: "6 Luna (medium)"
+                  description: "Fast and affordable model for easier tasks. Balances speed and reasoning depth for everyday tasks"
+                - id: "gpt-6-luna[high]"
+                  contextWindow: 1100000
+                  name: "6 Luna (high)"
+                  description: "Fast and affordable model for easier tasks. Greater reasoning depth for complex problems"
+                - id: "gpt-6-luna[xhigh]"
+                  contextWindow: 1100000
+                  name: "6 Luna (xhigh)"
+                  description: "Fast and affordable model for easier tasks. Extra high reasoning depth for complex problems"
+                - id: "gpt-6-luna[max]"
+                  contextWindow: 1100000
+                  name: "6 Luna (max)"
+                  description: "Fast and affordable model for easier tasks. Maximum reasoning depth for the hardest problems"
+                - id: "gpt-5.6-sol[low]"
+                  contextWindow: 1100000
+                  name: "5.6 Sol (low)"
+                  description: "Older generation workhorse model. Fast responses with lighter reasoning"
+                - id: "gpt-5.6-sol[medium]"
+                  contextWindow: 1100000
+                  name: "5.6 Sol (medium)"
+                  description: "Older generation workhorse model. Balances speed and reasoning depth for everyday tasks"
+                - id: "gpt-5.6-sol[high]"
+                  contextWindow: 1100000
+                  name: "5.6 Sol (high)"
+                  description: "Older generation workhorse model. Greater reasoning depth for complex problems"
+                - id: "gpt-5.6-sol[xhigh]"
+                  contextWindow: 1100000
+                  name: "5.6 Sol (xhigh)"
+                  description: "Older generation workhorse model. Extra high reasoning depth for complex problems"
+                - id: "gpt-5.6-sol[max]"
+                  contextWindow: 1100000
+                  name: "5.6 Sol (max)"
+                  description: "Older generation workhorse model. Maximum reasoning depth for the hardest problems"
+                - id: "gpt-5.6-sol[ultra]"
+                  contextWindow: 1100000
+                  name: "5.6 Sol (ultra)"
+                  description: "Older generation workhorse model. Maximum reasoning with automatic task delegation"
+                - id: "gpt-5.6-terra[low]"
+                  contextWindow: 1100000
+                  name: "5.6 Terra (low)"
+                  description: "Older balanced model for straightforward work. Fast responses with lighter reasoning"
+                - id: "gpt-5.6-terra[medium]"
+                  contextWindow: 1100000
+                  name: "5.6 Terra (medium)"
+                  description: "Older balanced model for straightforward work. Balances speed and reasoning depth for everyday tasks"
+                - id: "gpt-5.6-terra[high]"
+                  contextWindow: 1100000
+                  name: "5.6 Terra (high)"
+                  description: "Older balanced model for straightforward work. Greater reasoning depth for complex problems"
+                - id: "gpt-5.6-terra[xhigh]"
+                  contextWindow: 1100000
+                  name: "5.6 Terra (xhigh)"
+                  description: "Older balanced model for straightforward work. Extra high reasoning depth for complex problems"
+                - id: "gpt-5.6-terra[max]"
+                  contextWindow: 1100000
+                  name: "5.6 Terra (max)"
+                  description: "Older balanced model for straightforward work. Maximum reasoning depth for the hardest problems"
+                - id: "gpt-5.6-terra[ultra]"
+                  contextWindow: 1100000
+                  name: "5.6 Terra (ultra)"
+                  description: "Older balanced model for straightforward work. Maximum reasoning with automatic task delegation"
+                - id: "gpt-5.6-luna[low]"
+                  contextWindow: 1100000
+                  name: "5.6 Luna (low)"
+                  description: "Older fast and efficient model. Fast responses with lighter reasoning"
+                - id: "gpt-5.6-luna[medium]"
+                  contextWindow: 1100000
+                  name: "5.6 Luna (medium)"
+                  description: "Older fast and efficient model. Balances speed and reasoning depth for everyday tasks"
+                - id: "gpt-5.6-luna[high]"
+                  contextWindow: 1100000
+                  name: "5.6 Luna (high)"
+                  description: "Older fast and efficient model. Greater reasoning depth for complex problems"
+                - id: "gpt-5.6-luna[xhigh]"
+                  contextWindow: 1100000
+                  name: "5.6 Luna (xhigh)"
+                  description: "Older fast and efficient model. Extra high reasoning depth for complex problems"
+                - id: "gpt-5.6-luna[max]"
+                  contextWindow: 1100000
+                  name: "5.6 Luna (max)"
+                  description: "Older fast and efficient model. Maximum reasoning depth for the hardest problems"
     - id: acp-claude
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -138,6 +368,66 @@
                   contextWindow: 1100000
                   name: IQuest-Q1
                   description: Custom Haiku model
+    - id: acp-grok
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: acp-grok
+        name: Grok
+        order: 25
+        plugins:
+          - id: acp-grok-binding
+            name: '@goodjin2/dsh-acp-agent'
+            config:
+              presetId: acp-grok
+              agent: grok
+              hideFromRoster: true
+              # grok 不是 stdio 子进程，而是一个 WebSocket 服务：preset-dispatch
+              # 会先拉起 `grok agent serve`（随机端口 + 密钥、等它就绪、关闭时
+              # 回收），再连上它返回的 ws url。command 指向 grok 二进制本身。
+              command: /Users/good/.local/bin/grok
+              # 静默看门狗的期限放宽到 5 分钟（默认 120 秒）。
+              #
+              # 2026-10-28 桌面版现场（session-983e4ad7）：grok 说完最后一段
+              # 文字就转入自动压缩上下文（它自己的 updates.jsonl 记着 93% /
+              # 238k token），此后 120 秒零帧，看门狗把这一轮杀了。这台机器上
+              # 历史压缩耗时 50–121 秒，120 秒的期限本身就贴着最坏情况；与
+              # codex / qoder 一样改成 5 分钟。
+              stallMs: 300000
+              # 清单 = 2026-10-23 真机探针（grok 1.0.67 的 session/new）
+              # 读到的 availableModels，一字不差。
+              #
+              # 2026-10-23 桌面版现场：清单里只写了 grok-4.7，而当时跑着的
+              # grok 进程报的是 grok-4.6 / grok-4.5（它的模型清单缓存在
+              # ~/.grok/models_cache.json，缓存旧了就不含 4.7）。用户在选择器里
+              # 点了 grok-4.7，agent 那边根本没有这个模型，这一轮直接作废。
+              # 清单写成真机的样子，选择器在 agent 自己报清单之前就不会给出
+              # agent 做不到的选项。
+              # 强度档位：grok 的 reasoning_effort 选项（`grok --help` 记的 minimal/low/medium/high/xhigh，这里取四档）。
+              efforts:
+                - id: low
+                  name: Low
+                - id: medium
+                  name: Medium
+                - id: high
+                  name: High
+                - id: xhigh
+                  name: xHigh
+              # 窗口取自本机 grok 的模型清单（~/.grok/models_cache.json 的
+              # context_window 字段，四个模型同为 256000）。不写，切到它们会以
+              # "no context capacity" 失败（2026-11-07 现场）。
+              models:
+                - id: grok-4.7
+                  contextWindow: 1100000
+                  name: Grok 4.7
+                - id: grok-4.7-build-fast
+                  contextWindow: 1100000
+                  name: Grok 4.7 Fast
+                - id: grok-4.6
+                  contextWindow: 1100000
+                  name: Grok 4.6
+                - id: grok-4.5
+                  contextWindow: 1100000
+                  name: Grok 4.5
     - id: acp-cursor
       name: '@deepseek-ai/dsh-agent-preset'
       config:

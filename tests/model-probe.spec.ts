@@ -202,6 +202,7 @@ describe('登录命令', () => {
   })
 
   it('不知道登录方式的 agent 不猜：没有登录命令', () => {
+    expect(loginCommandFor('grok', '/usr/local/bin/grok')).toBeUndefined()
     expect(loginCommandFor('claude', '/usr/local/bin/claude-agent-acp')).toBeUndefined()
   })
 })

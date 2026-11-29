@@ -26,7 +26,7 @@ import type { PresetConfig } from '../src/registry.ts'
 
 const CONFIG: PresetConfig = {
   presets: {
-    'acp-qoder': { agent: 'qoder', url: 'ws://127.0.0.1:2419' },
+    'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419' },
     'acp-claude': {
       agent: 'claude',
       command: 'claude-agent-acp',
@@ -36,8 +36,8 @@ const CONFIG: PresetConfig = {
 }
 
 const deps: CatalogDeps = {
-  modelsOf: presetId => presetId === 'acp-qoder'
-    ? [{ id: 'gpt-6-astra', name: 'GPT-6-Astra' }]
+  modelsOf: presetId => presetId === 'acp-grok'
+    ? [{ id: 'grok-4.7', name: 'Grok 4.7' }]
     : [{ id: 'claude-opus-4', name: 'Claude Opus 4', contextWindow: 100_000 }],
   dialectOf: () => undefined,
 }
@@ -212,7 +212,7 @@ describe('switchDrivenSession — the pick a driven session makes at its turn', 
   ])
 
   const mounted = (shared: ReturnType<typeof makeSwitchShared>): void => {
-    shared.registerPreset('acp-qoder', { agent: 'qoder', url: 'ws://x' }, [])
+    shared.registerPreset('acp-grok', { agent: 'grok', url: 'ws://x' }, [])
     shared.registerPreset(
       'acp-claude',
       { agent: 'claude', command: 'c', models: [{ id: 'claude-opus-4', name: 'Opus' }] },
@@ -223,7 +223,7 @@ describe('switchDrivenSession — the pick a driven session makes at its turn', 
   it('refuses when the target preset is not mounted on this host', async () => {
     const fixture = hostWith()
     const decision = await switchDrivenSession({
-      ctx: fixture.ctx, shared: fixture.shared, presetId: 'acp-qoder',
+      ctx: fixture.ctx, shared: fixture.shared, presetId: 'acp-grok',
       target: 'acp-claude', selection: pick, agent, decision: claim,
       report: () => {},
     })
@@ -238,7 +238,7 @@ describe('switchDrivenSession — the pick a driven session makes at its turn', 
     })
     mounted(fixture.shared)
     const decision = await switchDrivenSession({
-      ctx: fixture.ctx, shared: fixture.shared, presetId: 'acp-qoder',
+      ctx: fixture.ctx, shared: fixture.shared, presetId: 'acp-grok',
       target: 'acp-claude', selection: pick, agent, decision: claim,
       report: () => {},
     })
@@ -266,7 +266,7 @@ describe('switchDrivenSession — the pick a driven session makes at its turn', 
     })
     mounted(fixture.shared)
     const decision = await switchDrivenSession({
-      ctx: fixture.ctx, shared: fixture.shared, presetId: 'acp-qoder',
+      ctx: fixture.ctx, shared: fixture.shared, presetId: 'acp-grok',
       target: 'acp-claude', selection: pick, agent, decision: claim,
       report: () => {},
     })
@@ -281,7 +281,7 @@ describe('switchDrivenSession — the pick a driven session makes at its turn', 
     })
     mounted(fixture.shared)
     const common = {
-      ctx: fixture.ctx, shared: fixture.shared, presetId: 'acp-qoder',
+      ctx: fixture.ctx, shared: fixture.shared, presetId: 'acp-grok',
       target: 'acp-claude', selection: pick, agent, decision: claim,
       report: () => {},
     }
@@ -300,14 +300,14 @@ describe('switchDrivenSession — the pick a driven session makes at its turn', 
     const fixture = hostWith({
       projection: (_session: unknown, key: string) => key === 'turnBoundary' ? switchedBoundary : undefined,
     })
-    fixture.shared.registerPreset('acp-qoder', { agent: 'qoder', url: 'ws://x' }, [])
+    fixture.shared.registerPreset('acp-grok', { agent: 'grok', url: 'ws://x' }, [])
     fixture.shared.registerPreset(
       'acp-claude',
       { agent: 'claude', command: 'c', models: [{ id: 'claude-opus-4', name: 'Opus', contextWindow: 1_000 }] },
       [{ id: 'claude-opus-4', name: 'Opus', contextWindow: 1_000 }],
     )
     const decision = await switchDrivenSession({
-      ctx: fixture.ctx, shared: fixture.shared, presetId: 'acp-qoder',
+      ctx: fixture.ctx, shared: fixture.shared, presetId: 'acp-grok',
       target: 'acp-claude', selection: pick, agent: agentWith(big), decision: claim,
       report: () => {},
     })

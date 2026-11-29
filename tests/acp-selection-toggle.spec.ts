@@ -14,7 +14,7 @@ const MODELS = [{ id: 'm1', name: 'M1' }, { id: 'm2', name: 'M2' }, { id: 'm3', 
 const ALL = MODELS.map(model => model.id)
 
 function preset(partial: Partial<AcpSelectionPreset>): AcpSelectionPreset {
-  return { preset: 'acp-claude', scope: 'acp-claude', name: 'Claude', models: MODELS, selected: undefined, custom: false, ...partial }
+  return { preset: 'acp-codex', scope: 'acp-codex', name: 'Codex', models: MODELS, selected: undefined, custom: false, ...partial }
 }
 
 describe('presetEnabled（总闸开/关）', () => {

@@ -3,17 +3,20 @@
  * captured from live agents on 2026-10-09.
  *
  * The model list is the case that proves the dialect split was necessary: the
- * agents put it in different places, and claude's is the one that is not where
- * the design assumed — its `session/new` reply has no `models` key at all.
+ * three agents put it in three different places, and claude's is the one that
+ * is not where the design assumed — its `session/new` reply has no `models`
+ * key at all.
  */
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { claudeDialect } from '../src/dialects/claude.ts'
-import { cursorDialect } from '../src/dialects/cursor.ts'
-import { qoderDialect } from '../src/dialects/qoder.ts'
 import { projectTurn } from '../src/projection.ts'
+import { claudeDialect } from '../src/dialects/claude.ts'
+import { codexDialect } from '../src/dialects/codex.ts'
+import { cursorDialect } from '../src/dialects/cursor.ts'
+import { grokDialect } from '../src/dialects/grok.ts'
+import { qoderDialect } from '../src/dialects/qoder.ts'
 import type { AcpFrame } from '../src/acp-client.ts'
 
 const captured = JSON.parse(
@@ -48,8 +51,15 @@ const qoderToolName = (frame: AcpFrame) => {
 }
 
 const claudeNew = captured['claude']!['sessionNew']
+const codexNew = captured['codex']!['sessionNew']
 
 describe('reading the model list offered at session/new', () => {
+  it("reads codex's models from models.availableModels", () => {
+    const models = codexDialect.readModels(codexNew)
+    expect(models.length).toBeGreaterThan(0)
+    expect(models[0]!.id).toBe('gpt-6-astra[low]')
+  })
+
   it("reads claude's models from configOptions, because its reply has no models key", () => {
     expect('models' in (claudeNew as Record<string, unknown>)).toBe(false)
     const models = claudeDialect.readModels(claudeNew)
@@ -57,18 +67,32 @@ describe('reading the model list offered at session/new', () => {
   })
 
   it('gives an empty list rather than throwing when an agent offers no models', () => {
+    expect(codexDialect.readModels({ sessionId: 'x' })).toEqual([])
     expect(claudeDialect.readModels({ sessionId: 'x' })).toEqual([])
   })
 })
 
 describe('the write path for a picked model', () => {
-  it("uses the model config option for claude", () => {
-    // claude ignores session/prompt.modelId; its session/new publishes the
+  it("uses the model config option for claude and grok", () => {
+    // Both ignore session/prompt.modelId; their session/new publishes the
     // standard selector and session/set_config_option applies the pick.
     expect(claudeDialect.modelVia).toBe('config_option')
     expect(claudeDialect.modelConfigId!(claudeNew)).toBe('model')
+    expect(grokDialect.modelVia).toBe('config_option')
+    expect(grokDialect.modelConfigId!({
+      configOptions: [
+        { id: 'reasoning_effort', category: 'thought_level' },
+        { id: 'model', category: 'model' },
+      ],
+    })).toBe('model')
   })
 
+  it("uses the legacy set_model method for codex's combined model[effort] ids", () => {
+    // codex's config-option selector only accepts the bare model and rejects
+    // `gpt-6-astra[low]` with -32602; set_model takes the picker value as-is.
+    expect(codexDialect.modelVia).toBe('set_model')
+    expect(codexDialect.modelConfigId).toBeUndefined()
+  })
 })
 
 describe("claude's toolResponse fallback", () => {
@@ -117,43 +141,116 @@ describe("claude's toolResponse fallback", () => {
 })
 
 describe('separating conversation content from chatter', () => {
-  it('ignores the command list and context-window updates claude emits mid-turn', () => {
-    const noise = (captured['claude']!['noise'] ?? []) as AcpFrame[]
+  it('ignores the command list and context-window updates codex emits mid-turn', () => {
+    const noise = (captured['codex']!['noise'] ?? []) as AcpFrame[]
     const kinds = noise
       .map(frame => (frame.params as { update?: { sessionUpdate?: string } })?.update?.sessionUpdate)
       .filter(Boolean)
     expect(kinds).toContain('available_commands_update')
     for (const kind of kinds) {
-      expect(claudeDialect.isContent({ sessionUpdate: kind })).toBe(false)
+      expect(codexDialect.isContent({ sessionUpdate: kind })).toBe(false)
     }
   })
 
   it('drops the account-bearing auth status frame before any dialect sees it', () => {
-    const noise = (captured['claude']!['noise'] ?? []) as AcpFrame[]
+    const noise = (captured['codex']!['noise'] ?? []) as AcpFrame[]
     const auth = noise.find(frame => frame.method === '_auth/status_update')
     expect(auth).toBeDefined()
+    // The address sits one level deeper than it looks — under `account`.
+    const status = (auth!.params as { authStatus?: { account?: { email?: string } } }).authStatus
+    expect(status?.account?.email).toBe('goodjin2@gmail.com')
 
     // `_auth/status_update` is a top-level method rather than a session/update,
     // so the projection drops the whole frame. That method check — not the
-    // dialect's chatter list — is what keeps the account state out of the log.
-    const events = projectTurn([auth!, ...noise], { turn: 1, dialect: claudeDialect })
+    // dialect's chatter list — is what keeps the address out of the log.
+    const events = projectTurn([auth!, ...noise], { turn: 1, dialect: codexDialect })
     expect(events.map(event => event.type)).toEqual(['turn/start', 'step/start', 'step/end', 'turn/end'])
-    expect(JSON.stringify(events)).not.toContain('Not logged in')
+    expect(JSON.stringify(events)).not.toContain('goodjin2@gmail.com')
   })
 
   it('does not mistake a context-window reading for a token count', () => {
-    // claude sends `usage_update {used, size}`; `size` is the window, not
+    // codex/claude send `usage_update {used, size}`; `size` is the window, not
     // a billable count, and reading it as one would report 1,000,000 tokens.
     // The window reading is on an update frame, which `readReplyUsage` never
     // looks at — it reads only the prompt reply.
-    expect(claudeDialect.readReplyUsage({ update: { sessionUpdate: 'usage_update', used: 19978, size: 1000000 } })).toBeUndefined()
+    expect(codexDialect.readReplyUsage({ update: { sessionUpdate: 'usage_update', used: 19978, size: 1000000 } })).toBeUndefined()
+  })
+})
+
+describe('codex 2.5 tool output rides the terminal_output_delta channel', () => {
+  const updateOf = (frame: AcpFrame) => (frame.params as { update: Record<string, unknown> }).update
+  // Live capture 2026-11-01 against codex-acp 2.5.0: for a client that
+  // declared `_meta.jetbrains.air` (which DSH does, for the subagent draft),
+  // the completed frame no longer carries `rawOutput` at all — the whole
+  // result sits in `_meta.terminal_output_delta.data` next to `terminal_exit`.
+  const v25 = captured['codex']!['toolV25'] as AcpFrame[]
+
+  it('reads the completed frame result from _meta.terminal_output_delta.data', () => {
+    const opening = codexDialect.foldTool(undefined, updateOf(v25[0]!))
+    expect(opening.output).toBe('')
+    const done = codexDialect.foldTool(opening, updateOf(v25[1]!))
+    expect(done.output).toBe('ACP_LIVE_OK\n')
+    expect(done.status).toBe('completed')
+  })
+
+  it('appends streamed terminal_output_delta chunks onto the carried output', () => {
+    // The adapter's documented contract is appends ("a client that declares
+    // terminal_output_delta gets appends for every command", codex-acp 2.5.0
+    // source): each interim frame is the next chunk, not the whole output.
+    // Frame sequence synthesized from that contract over the captured shapes.
+    const streamed = captured['codex']!['toolV25Streamed'] as AcpFrame[]
+    const afterFirst = codexDialect.foldTool(undefined, updateOf(streamed[0]!))
+    const mid = codexDialect.foldTool(afterFirst, updateOf(streamed[1]!))
+    expect(mid.output).toBe('ACP_LIVE_')
+    const more = codexDialect.foldTool(mid, updateOf(streamed[2]!))
+    expect(more.output).toBe('ACP_LIVE_OK\n')
+    const done = codexDialect.foldTool(more, updateOf(streamed[3]!))
+    // The completed frame carries only the exit; the accumulated text stays.
+    expect(done.output).toBe('ACP_LIVE_OK\n')
+    expect(done.status).toBe('completed')
+  })
+
+  it('still reads the legacy rawOutput.formatted_output result, which replaces chunks', () => {
+    // 1.x frames (captured 2026-10-09, the `tool` fixture) put the whole
+    // result in `rawOutput.formatted_output`. A whole rawOutput result ends
+    // the accumulation instead of appending to it, so a build that still
+    // sends the legacy field cannot duplicate its output.
+    const legacy = captured['codex']!['tool'] as AcpFrame[]
+    const opening = codexDialect.foldTool(undefined, updateOf(legacy[0]!))
+    const withChunk = codexDialect.foldTool(opening, {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: opening.callId,
+      _meta: { terminal_output_delta: { data: 'partial…', terminal_id: opening.callId } },
+    })
+    expect(withChunk.output).toBe('partial…')
+    const done = codexDialect.foldTool(withChunk, updateOf(legacy[1]!))
+    expect(done.output).toContain('total 544')
+    expect(done.output).not.toContain('partial…')
+  })
+
+  it('reports one frame\u2019s own delta text from toolOutput', () => {
+    expect(codexDialect.toolOutput(updateOf(v25[1]!))).toBe('ACP_LIVE_OK\n')
+    expect(codexDialect.toolOutput(updateOf(v25[0]!))).toBe('')
   })
 })
 
 describe('reading the turn usage off the session/prompt reply', () => {
+  const codexReply = (captured['codex']!['promptReply'] as readonly unknown[])[0]
   const claudeReply = (captured['claude']!['promptReply'] as readonly unknown[])[0]
 
-  it("reads claude's breakdown, whose cachedWrite bucket the agent may omit", () => {
+  it("reads codex's breakdown and renames its buckets into DSH's names", () => {
+    // Real capture: `cachedReadTokens`/`thoughtTokens` are the agent's spellings;
+    // DSH's usage buckets are `cacheReadTokens`/`reasoningTokens`.
+    expect(codexDialect.readReplyUsage(codexReply)).toEqual({
+      inputTokens: 1182,
+      outputTokens: 100,
+      cacheReadTokens: 16768,
+      reasoningTokens: 0,
+      totalTokens: 18050,
+    })
+  })
+
+  it("reads claude's breakdown, whose cachedWrite bucket codex does not send", () => {
     expect(claudeDialect.readReplyUsage(claudeReply)).toEqual({
       inputTokens: 21411,
       outputTokens: 721,
@@ -163,9 +260,16 @@ describe('reading the turn usage off the session/prompt reply', () => {
     })
   })
 
+  it('reports nothing for grok, whose only number is an unusable running total', () => {
+    // grok keeps `totalTokens` on update frames' `_meta` — a session-to-date
+    // total. Split into input and output it cannot be, and DSH's own token
+    // projection would compute `NaN` from half a usage, so grok reports none.
+    expect(grokDialect.readReplyUsage({ stopReason: 'end_turn' })).toBeUndefined()
+  })
+
   it('reports nothing when the reply has no usage object', () => {
-    expect(claudeDialect.readReplyUsage({ stopReason: 'end_turn' })).toBeUndefined()
-    expect(claudeDialect.readReplyUsage(undefined)).toBeUndefined()
+    expect(codexDialect.readReplyUsage({ stopReason: 'end_turn' })).toBeUndefined()
+    expect(codexDialect.readReplyUsage(undefined)).toBeUndefined()
   })
 })
 
@@ -187,7 +291,7 @@ describe('cursor dialect', () => {
     expect(models[0]!.name).toBe('grok-4.7')
   })
 
-  it('takes the tool name from kind', () => {
+  it('takes the tool name from kind, as codex does', () => {
     const call = cursorDialect.foldTool(undefined, update(toolFrames[0]!))
     expect(call.name).toBe('execute')
     expect(call.arguments).toEqual({ command: 'echo CURSOR_ACP_OK' })
@@ -386,9 +490,22 @@ describe('qoder dialect — toolTimeoutMs', () => {
   })
 })
 
-// 声明超时的字段名各 agent 不同：claude 的 Bash schema 有可选 timeout
+// 声明超时的字段名各 agent 不同：codex 是 timeoutMs（模型在约 6% 的 bash 上
+// 声明，如 worktree 构建 timeoutMs: 600000）；grok 是 timeout（静默 ssh 探测
+// 类命令偶尔带，如 timeout: 30000）；claude 的 Bash schema 有可选 timeout
 // （本机无工具样本，读不到就是无预算，零风险）。
 describe('toolTimeoutMs — 其余方言', () => {
+  it('codex 读 timeoutMs，不认裸 timeout', () => {
+    expect(codexDialect.toolTimeoutMs!({ command: 'x', timeoutMs: 600_000 })).toBe(600_000)
+    expect(codexDialect.toolTimeoutMs!({ command: 'x', timeout: 600_000 })).toBeUndefined()
+    expect(codexDialect.toolTimeoutMs!({ command: 'x' })).toBeUndefined()
+    expect(codexDialect.toolTimeoutMs!({ timeoutMs: '600000' })).toBeUndefined()
+  })
+  it('grok 读 timeout；非正数不算预算', () => {
+    expect(grokDialect.toolTimeoutMs!({ command: 'ssh …', timeout: 30_000 })).toBe(30_000)
+    expect(grokDialect.toolTimeoutMs!({ command: 'x', timeout: 0 })).toBeUndefined()
+    expect(grokDialect.toolTimeoutMs!({ command: 'x' })).toBeUndefined()
+  })
   it('claude 读可选 timeout（schema 有此参数；模型不写就没有）', () => {
     expect(claudeDialect.toolTimeoutMs!({ command: 'x', timeout: 120_000 })).toBe(120_000)
     expect(claudeDialect.toolTimeoutMs!({ command: 'x' })).toBeUndefined()

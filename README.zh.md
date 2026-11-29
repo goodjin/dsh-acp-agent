@@ -2,11 +2,8 @@
 
 [English](README.md) | [中文](README.zh.md)
 
-一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件，把外部 coding agent 接进 DSH 原生会话界面。支持 Claude、Cursor、Qoder。
+一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 插件，把外部 coding agent 接进 DSH 原生会话界面。支持 Codex、Claude、Grok、Cursor、Qoder。
 
-> **变更（2026-11-29）：** codex 已独立成自己的插件（直连 HTTP），本仓不再有 codex 方言、
-> `acp-codex` 预设行与 codex 配额接口。下文提到 codex 的实测记录保留作历史。
->
 > **变更（2026-11-29）：** GLM（ZCode）与 MiniMax 两条模型行已独立成各自的插件
 > （`dsh-zcode` / `dsh-minimax`）。同一 provider 只能有一个适配器，两边同时装会双注册，
 > 所以本仓的 `acp-zcode` / `acp-minimax` 预设行、两条配额行、两家模型客户端与配额胶囊
@@ -23,13 +20,13 @@
 
 - **ACP agent 框架** — 传输层（stdio、WebSocket）、各家帧方言、帧投影、终端与文件子协议
 - **Preset 分发** — 把外部 agent 注册为 DSH preset、接管会话、路由回合、处理模型切换
-- **配额接口** — 宿主侧 Claude 配额路由（凭据不出宿主进程）
+- **配额接口** — 宿主侧 Codex/Claude/Grok 配额路由（凭据不出宿主进程）
 - **名册过滤** — 把标记的 preset 从新建会话选择器隐藏
 - **Mermaid 资产** — 按需提供会话区 Mermaid 渲染运行时
 
 **浏览器侧**（`./client` 入口，DSH Web 按 `dsh.client` 声明自动加载）：
 
-- **配额胶囊** — 输入框下方的 Claude（与 DeepSeek 官方账号）胶囊，轮询宿主接口
+- **配额胶囊** — 输入框下方的 Codex/Claude/Grok 胶囊，轮询宿主接口
 - **模型屏蔽面板** — 设置里的「提供方与模型」屏蔽栏
 - **模型标签** — 输入框的模型名显示
 - **切换反馈** — 对话移到新会话时的交接提示与切换进度条
@@ -54,9 +51,9 @@ dsh plugin --profile web add @goodjin2/dsh-acp-agent
 
 然后在 profile 的 `cordis.patch.yml` 里加入你需要的 agent preset 行。详细配置见[安装指南](https://github.com/goodjin/acp-agent/blob/main/docs/install-plugins.zh.md)。
 
-本仓库自带 `cordis.patch.yml`，含两条 agent preset 行（claude / cursor）、浏览器半边的登记行
+本仓库自带 `cordis.patch.yml`，含三条 agent preset 行（codex / claude / cursor）、浏览器半边的登记行
 （`acp-agent-client`，只有恰好叫这个包名的行才会被当成客户端行），宿主侧的
-`roster-filter` / `claude-quota`
+`roster-filter` / `codex-quota` / `claude-quota`
 挂载，以及下面这条自报行（2026-11 从 threadharbor 伞仓迁来）。
 
 ## GLM（ZCode）与 MiniMax：已拆出本仓
@@ -97,7 +94,7 @@ acp-agent health: 10/11 行已挂载；未挂载 1 行 — acp-agent-claude-quot
 
 设置 → **屏蔽提供方与模型**（`acp-agent-model-block`，排在「acp-agent」段之后）。它列的是
 宿主能用 API key 路由的提供方——pi-ai 那一套，加上 DeepSeek 自己的 key 提供方——别的都不列：
-ACP / WorkBuddy / Qoder 那些行注册的是适配器、从不进可配置提供方目录，所以不在这里，
+ACP / Codex / WorkBuddy / Qoder 那些行注册的是适配器、从不进可配置提供方目录，所以不在这里，
 仍归各自的设置段管。账号登录那条（`deepseek-account`）也不列：它没有 key 可屏蔽，铁不铁由
 「退出登录」决定。
 

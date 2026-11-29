@@ -2,7 +2,7 @@
  * DSH 委派桥接进程：一个最小的 stdio MCP 服务端。
  *
  * 为什么是纯 JavaScript ESM 而不是本仓的 TypeScript：这个进程由外部 agent
- * （codex / claude / cursor / qoder）在 stdio MCP 传输下自己拉起，
+ * （codex / claude / cursor / qoder / grok）在 stdio MCP 传输下自己拉起，
  * 跑在 agent 环境的 node 里，不受 DSH strip-only 加载器管辖——它必须是
  * 任何 node 都能直接运行的普通 JS，没有编译步骤。同理它不 import 本仓
  * 任何模块（src/ 下都是 TS），委派结果的契约形状就在本地校验。

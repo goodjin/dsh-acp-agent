@@ -3,17 +3,20 @@
  *
  * 这几条测的都是「一条连接、许多会话」才有的东西：帧、终端输出、看门狗信标
  * 与日志进度必须按 ACP 会话 id 归位。单会话路径上它们本来就不会串，所以这
- * 些用例全部用一条注入的传输、两个会话同时在线来写——真把外部 agent 拉起来
- * 会把测试变成与版本赛跑的活测。
+ * 些用例全部用一条注入的传输、两个会话同时在线来写——真把 `grok agent serve`
+ * 拉起来会把测试变成与版本赛跑的活测。
  */
 
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { cursorDialect, qoderDialect } from '../src/index.ts'
+import { cursorDialect, grokDialect } from '../src/index.ts'
 import type { AcpTransport } from '../src/index.ts'
 import { makeSessionFactory } from '../src/factory.ts'
 import type { AcpSession } from '../src/registry.ts'
 
-const CONFIG = { presets: { 'acp-qoder': { agent: 'qoder', url: 'ws://127.0.0.1:2419' } } }
+const CONFIG = { presets: { 'acp-grok': { agent: 'grok', url: 'ws://127.0.0.1:2419' } } }
 const CURSOR_CONFIG = { presets: { 'acp-cursor': { agent: 'cursor', command: '/no/such/cursor-agent' } } }
 
 type Wire = AcpTransport & { readonly sent: string[]; receive(frame: unknown): void }
@@ -47,9 +50,9 @@ function harness(): Harness {
     transport,
     answered: new Set(),
     openTwo: async () => {
-      const agent = await factory.openShared('acp-qoder')
-      const s1 = await agent.openSession({ dshSessionId: 'd1', cwd: '/p1', dialect: qoderDialect })
-      const s2 = await agent.openSession({ dshSessionId: 'd2', cwd: '/p2', dialect: qoderDialect })
+      const agent = await factory.openShared('acp-grok')
+      const s1 = await agent.openSession({ dshSessionId: 'd1', cwd: '/p1', dialect: grokDialect })
+      const s2 = await agent.openSession({ dshSessionId: 'd2', cwd: '/p2', dialect: grokDialect })
       return { agent, s1, s2 }
     },
   }
@@ -87,7 +90,7 @@ const spawned = (sessionId: string, childId: string) => ({
   method: 'session/update',
   params: {
     sessionId,
-    update: { sessionUpdate: 'subagent_spawned', subagentSessionId: childId, subagent_type: 'explorer', description: 'look around' },
+    update: { sessionUpdate: 'subagent_spawned', child_session_id: childId, subagent_type: 'explorer', description: 'look around' },
   },
 })
 
@@ -251,15 +254,45 @@ describe('一条连接上的两个会话', () => {
     }
   }, 20_000)
 
+  it('共享连接上也按会话读日志进度：grok 压缩只有它的会话看得见', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'acp-agent-grok-shared-'))
+    const previous = process.env['GROK_HOME']
+    process.env['GROK_HOME'] = home
+    const h = harness()
+    const { agent, s1, s2 } = await h.openTwo()
+    try {
+      const { run1, run2 } = await openBoth(h, s1, s2)
+      await finishPrompts(h)
+      await Promise.all([run1, run2])
+
+      // 会话一自己的 updates.jsonl 记了一次自动压缩；会话二没有日志。
+      const dir = join(home, 'sessions', 'proj', 'ext-1')
+      mkdirSync(dir, { recursive: true })
+      const nowSeconds = Math.floor(Date.now() / 1000)
+      writeFileSync(join(dir, 'updates.jsonl'), `${JSON.stringify({
+        timestamp: nowSeconds,
+        params: { update: { sessionUpdate: 'auto_compact_started', tokens_used: 238_000, context_window: 256_000, percentage: 93 } },
+      })}\n`)
+
+      const reading = s1.diagnostics().progress?.()
+      expect(reading?.label).toContain('压缩')
+      expect(s2.diagnostics().progress?.()).toBeUndefined()
+    } finally {
+      agent.kill('test over')
+      if (previous === undefined) delete process.env['GROK_HOME']
+      else process.env['GROK_HOME'] = previous
+    }
+  }, 20_000)
+
   it('journaled 会话在共享连接上走 session/resume，不另开新会话', async () => {
     const h = harness()
     const agent = await makeSessionFactory(CONFIG, {
       answerPermission: async () => ({ outcome: 'allow' }),
       transport: () => h.transport,
-    }).openShared('acp-qoder')
+    }).openShared('acp-grok')
     try {
       const session = await agent.openSession({
-        dshSessionId: 'd1', cwd: '/p1', dialect: qoderDialect, resumeOf: () => 'journaled-1',
+        dshSessionId: 'd1', cwd: '/p1', dialect: grokDialect, resumeOf: () => 'journaled-1',
       })
       const run = session.run(decision, turnOf('d1', []) as never)
       await answerEach(h, (method, params) => {
