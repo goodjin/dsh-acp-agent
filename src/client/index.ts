@@ -22,7 +22,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { PropsRuntime, SlotCore, SlotMap } from '@deepseek-ai/dsh-client-ui-slots'
 
-import { registerModelLabel } from './model-label.tsx'
 import { createQuotaPoller, QUOTA_PILL_SPECS, registerQuotaDockPills, remoteBalanceFetcher, routeQuotaFetcher } from './quota-pill.ts'
 import type { QuotaPillServices } from './quota-pill.ts'
 import { refreshGlobalCatalogSnapshot } from './model-refresh.ts'
@@ -123,12 +122,6 @@ export function apply(ctx: any, _config: unknown, log?: Log): () => void {
       }
     }
   }
-
-  // Model label in composer
-  safeRegister('model label', () => {
-    const dispose = registerModelLabel(ctx.slots)
-    return dispose
-  }, say)
 
   // Quota pills below composer
   safeRegister('quota pills', () => {
