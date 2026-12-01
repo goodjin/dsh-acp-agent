@@ -24,6 +24,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { fallbackT } from './locales.ts'
+import { refreshPresetsOneByOne } from './model-refresh.ts'
+import type { RefreshEntryState } from './model-refresh.ts'
 import styles from './model-block.module.css'
 
 /** Shared identity of the settings rail row and the body it mounts. */
@@ -87,6 +89,13 @@ export type ModelBlockBusinessProps = {
   readonly saveBlock?: (payload: Record<string, unknown>) => Promise<unknown>
   /** 勾选落盘成功后让输入框的模型选择器失效重载。 */
   readonly refreshGlobalCatalog?: (() => void) | undefined
+  /**
+   * 枚举本插件挂载的 ACP preset id（`acp-grok`…，刷新器登记表的键）。
+   * 本段列出的提供方是宿主的 API-key 行，不在刷新路由的管辖内；「刷新模型
+   * 列表」刷的是这些 ACP preset。接线层复用 `/acp-agent/selection` 的 GET
+   * 提供；缺省（老接线/测试）按钮置灰。
+   */
+  readonly refreshTargets?: () => Promise<readonly string[]>
 }
 
 /** The wiring's face plus the framework's `t` seat. */
@@ -310,6 +319,15 @@ export function shouldCollapse(models: readonly unknown[]): boolean {
 }
 
 /**
+ * 刷新结果行的展示名：preset id 剥掉 `acp-` 前缀（`acp-codex` → `codex`）。
+ * 旧版面板把每个提供方的刷新结果行放在它自己的行下，名字不必写；本段的结果
+ * 行聚在标题行下，名字得写进行里才认得出是谁的。
+ */
+export function refreshTargetLabel(presetId: string): string {
+  return presetId.startsWith('acp-') ? presetId.slice(4) : presetId
+}
+
+/**
  * A short, locale-neutral clock for the snapshot age (`HH:MM`), so the status
  * line can say when the host last read the list.
  * @param at - ms since epoch (`0` = never).
@@ -351,7 +369,7 @@ export function registerModelBlockSection(
  * @param props - injected face plus the locale seat.
  */
 export function ModelBlockPanel(
-  { readBlock, saveBlock, refreshGlobalCatalog, t }: ModelBlockPanelProps,
+  { readBlock, saveBlock, refreshGlobalCatalog, refreshTargets, t }: ModelBlockPanelProps,
 ): ReactNode {
   const say: ModelBlockT = t ?? fallbackT
   const [snap, setSnap] = useState<ModelBlockSnapshot>({
@@ -364,6 +382,15 @@ export function ModelBlockPanel(
   const [busy, setBusy] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [confirmReset, setConfirmReset] = useState(false)
+  // 「刷新模型列表」：一次点击按顺序刷完所有 ACP preset。按 preset 记「进行中 /
+  // 上次结果」（行聚在标题行下，行首带 preset 展示名）；宿主侧自带每 preset
+  // 并发锁，这里再挡一层只是少一次明知会被拒的往返。
+  const [refreshes, setRefreshes] = useState<Record<string, RefreshEntryState>>({})
+  const [refreshOrder, setRefreshOrder] = useState<readonly string[]>([])
+  const [enumerateError, setEnumerateError] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshRunning = refreshing
+    || Object.values(refreshes).some(entry => entry.phase === 'loading')
 
   const reload = useCallback(async (): Promise<void> => {
     if (readBlock === undefined) {
@@ -407,12 +434,88 @@ export function ModelBlockPanel(
       .finally(() => setBusy(null))
   }
 
+  /**
+   * 「刷新模型列表」：先枚举本插件挂载的 ACP preset（接线层走 /acp-agent/selection
+   * 的 GET），再逐个交给宿主刷新路由。逐个而不是并发——每个 ACP 探针都要拉起
+   * 一个短暂的外部 agent 进程，一个按钮不该同时点四个进程。任一家成功就让
+   * 输入框选择器的全局目录快照失效重载，并重读本节（屏蔽名单本身不受影响，
+   * 但提供方清单可以是新的）。
+   */
+  const startRefreshAll = (): void => {
+    if (refreshRunning || refreshTargets === undefined) return
+    setRefreshing(true)
+    setEnumerateError(null)
+    void refreshTargets()
+      .then(ids => {
+        setRefreshOrder(ids)
+        return refreshPresetsOneByOne({
+          fetchImpl: fetch,
+          presetIds: ids,
+          onEntry: (presetId, state) => {
+            setRefreshes(previous => ({ ...previous, [presetId]: state }))
+          },
+          say,
+          onAnySuccess: () => {
+            refreshGlobalCatalog?.()
+            return reload()
+          },
+        })
+      })
+      .catch((error: unknown) => {
+        // 枚举失败（selection 路由不在 / 应答不对）：一行如实失败，不带崩设置段。
+        setRefreshOrder([])
+        setEnumerateError(error instanceof Error ? error.message : String(error))
+      })
+      .finally(() => setRefreshing(false))
+  }
+
   const lines = statusLines(snap.hostStatus, snap.status === 'error' ? (snap.error ?? 'read-failed') : null, snap.blocked)
   const counts = blockedCounts(snap.blocked)
 
   return (
     <div className={styles.root}>
-      <h2 className={styles.title}>{say('acpVisibility.title')}</h2>
+      <div className={styles.titleRow}>
+        <h2 className={styles.title}>{say('acpVisibility.title')}</h2>
+        <button
+          type="button"
+          className={`${styles.action} ${styles.titleAction}`}
+          disabled={refreshRunning || refreshTargets === undefined}
+          onClick={() => { startRefreshAll() }}
+        >{say('acpVisibility.refresh.button')}</button>
+      </div>
+      {(refreshing || enumerateError !== null || refreshOrder.length > 0) && (
+        <div>
+          {refreshing && refreshOrder.length === 0 && enumerateError === null && (
+            <p className={styles.note} role="status">{say('acpVisibility.refresh.refreshing')}</p>
+          )}
+          {enumerateError !== null && (
+            <p className={`${styles.note} ${styles.noteBad}`} role="alert">
+              {say('acpVisibility.refresh.failed', { reason: enumerateError })}
+            </p>
+          )}
+          {refreshOrder.map(presetId => {
+            const entry = refreshes[presetId]
+            if (entry === undefined) return null
+            if (entry.phase === 'loading') {
+              return (
+                <p className={styles.note} role="status" key={presetId}>
+                  <code className={styles.route}>{refreshTargetLabel(presetId)}</code>{' '}
+                  {say('acpVisibility.refresh.refreshing')}
+                </p>
+              )
+            }
+            return (
+              <p
+                className={entry.ok ? styles.note : `${styles.note} ${styles.noteBad}`}
+                role={entry.ok ? 'status' : 'alert'}
+                key={presetId}
+              >
+                <code className={styles.route}>{refreshTargetLabel(presetId)}</code> {entry.text}
+              </p>
+            )
+          })}
+        </div>
+      )}
       <p className={styles.intro}>{say('acpVisibility.intro')}</p>
       <div className={styles.status}>
         {lines.map((line, index) => (

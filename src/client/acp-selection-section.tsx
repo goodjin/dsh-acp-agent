@@ -18,7 +18,8 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { refreshGlobalCatalogSnapshot } from './model-refresh.ts'
+import { refreshGlobalCatalogSnapshot, refreshPresetsOneByOne } from './model-refresh.ts'
+import type { RefreshEntryState } from './model-refresh.ts'
 import { fallbackT } from './locales.ts'
 import styles from './acp-selection.module.css'
 
@@ -221,6 +222,11 @@ export function AcpSelectionPanel(
     () => currentSelections(),
   )
   const [busy, setBusy] = useState<string | null>(null)
+  // 「刷新模型列表」按 preset 记「进行中 / 上次结果」，一张卡一行（旧版面板的
+  // 同款位置：行头按钮、行下一句话）。宿主侧自带每 preset 并发锁，这里再挡一层
+  // 只是少一次明知会被拒的往返。
+  const [refreshes, setRefreshes] = useState<Record<string, RefreshEntryState>>({})
+  const refreshRunning = Object.values(refreshes).some(entry => entry.phase === 'loading')
 
   // Every mount asks the host again: presets can be added or removed between
   // two openings of the settings dialog. `startSelections` kicks the first read
@@ -324,9 +330,54 @@ export function AcpSelectionPanel(
     persist(preset, inverted)
   }
 
+  /**
+   * 「刷新模型列表」：把本节列出的每个 preset 逐个交给宿主刷新路由（preset id
+   * 就是刷新器登记表的键：`acp-grok`…，与 /acp-agent/selection 列出的一致）。
+   * 逐个而不是并发——每个 ACP 探针都要拉起一个短暂的外部 agent 进程，一个按钮
+   * 不该同时点四个进程。任一家成功就让输入框选择器的全局目录快照失效重载，并
+   * 重读本节的 RAW 清单，让卡片立刻显示刷新后的模型。
+   */
+  const startRefreshAll = (): void => {
+    if (refreshRunning || snapshot.status !== 'ready' || snapshot.presets.length === 0) return
+    void refreshPresetsOneByOne({
+      fetchImpl: fetch,
+      presetIds: snapshot.presets.map(preset => preset.preset),
+      onEntry: (presetId, state) => {
+        setRefreshes(previous => ({ ...previous, [presetId]: state }))
+      },
+      say,
+      onAnySuccess: () => {
+        refreshGlobalCatalog?.()
+        void reloadSelections(readSelections)
+      },
+    })
+  }
+
+  /** One preset's refresh line, under its own card: running, or the answer. */
+  const refreshLineOf = (presetId: string): ReactNode => {
+    const refresh = refreshes[presetId]
+    if (refresh === undefined) return null
+    if (refresh.phase === 'loading') {
+      return <p className={styles.note} role="status">{say('acpVisibility.refresh.refreshing')}</p>
+    }
+    return (
+      <p className={refresh.ok ? styles.note : styles.stateBad} role={refresh.ok ? 'status' : 'alert'}>
+        {refresh.text}
+      </p>
+    )
+  }
+
   return (
     <div className={styles.root}>
-      <h2 className={styles.title}>{fallbackT('acpSelection.title')}</h2>
+      <div className={styles.titleRow}>
+        <h2 className={styles.title}>{fallbackT('acpSelection.title')}</h2>
+        <button
+          type="button"
+          className={`${styles.action} ${styles.titleAction}`}
+          disabled={refreshRunning || snapshot.status !== 'ready' || snapshot.presets.length === 0}
+          onClick={() => { startRefreshAll() }}
+        >{say('acpVisibility.refresh.button')}</button>
+      </div>
       <p className={styles.intro}>{fallbackT('acpSelection.intro')}</p>
       <div className={styles.toolbar}>
         <span className={styles.summary}>
@@ -411,6 +462,7 @@ export function AcpSelectionPanel(
                         ))}
                       </ul>
                     )}
+                  {refreshLineOf(preset.preset)}
                 </div>
               ))}
             </div>

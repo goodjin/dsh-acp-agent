@@ -12,9 +12,10 @@ import { describe, expect, it } from 'vitest'
 import { applyAcpPlugin, type AcpPluginContext } from '../src/plugin.ts'
 import { clearModelRefreshers, modelRefresherOf } from '../src/model-refresh.ts'
 import { EXPECTED_ROWS } from '../src/health.ts'
-import { refreshMessage, requestModelRefresh } from '../src/client/model-refresh.ts'
+import { refreshMessage, refreshPresetsOneByOne, requestModelRefresh } from '../src/client/model-refresh.ts'
+import type { ModelRefreshReply, RefreshEntryState } from '../src/client/model-refresh.ts'
+import { refreshTargetLabel } from '../src/client/model-block-section.tsx'
 import { de, en, es, fr, ja, pt, ru, zh, fallbackT } from '../src/client/locales.ts'
-import type { ModelRefreshReply } from '../src/client/model-refresh.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const PATCH = readFileSync(`${ROOT}/cordis.patch.yml`, 'utf8')
@@ -191,6 +192,152 @@ describe('浏览器取数：坏情况都折成 ok:false，从不 reject', () => 
     expect((await requestModelRefresh(weird, 'grok')).ok).toBe(false)
     const busy = (async () => new Response(JSON.stringify({ ok: false, code: 'busy', error: 'running' }), { status: 200 })) as typeof fetch
     expect(await requestModelRefresh(busy, 'grok')).toEqual({ ok: false, code: 'busy', error: 'running' })
+  })
+})
+
+describe('按钮接线：两个设置段都挂了「刷新模型列表」', () => {
+  const SELECTION = readFileSync(`${ROOT}/src/client/acp-selection-section.tsx`, 'utf8')
+  const BLOCK = readFileSync(`${ROOT}/src/client/model-block-section.tsx`, 'utf8')
+  const INDEX = readFileSync(`${ROOT}/src/client/index.ts`, 'utf8')
+  const SELECTION_CSS = readFileSync(`${ROOT}/src/client/acp-selection.module.css`, 'utf8')
+  const BLOCK_CSS = readFileSync(`${ROOT}/src/client/model-block.module.css`, 'utf8')
+
+  it('白名单段：走共享的逐个刷新 helper，按钮用现成文案，结果行进卡片', () => {
+    expect(SELECTION).toMatch(/refreshPresetsOneByOne/)
+    expect(SELECTION).toMatch(/acpVisibility\.refresh\.button/)
+    expect(SELECTION).toMatch(/acpVisibility\.refresh\.refreshing/)
+    expect(SELECTION).toMatch(/refreshLineOf\(preset\.preset\)/)
+    // preset id 就是按钮发的 agent 标识（与刷新器登记表同键）
+    expect(SELECTION).toMatch(/presetIds: snapshot\.presets\.map\(preset => preset\.preset\)/)
+  })
+
+  it('屏蔽段：经 refreshTargets 枚举 preset 再逐个刷新，结果行带展示名', () => {
+    expect(BLOCK).toMatch(/refreshPresetsOneByOne/)
+    expect(BLOCK).toMatch(/acpVisibility\.refresh\.button/)
+    expect(BLOCK).toMatch(/refreshTargets/)
+    expect(BLOCK).toMatch(/refreshTargetLabel\(presetId\)/)
+  })
+
+  it('接线层真的给屏蔽段挂了 refreshTargets（selection 路由 GET）', () => {
+    expect(INDEX).toMatch(/face\.refreshTargets = readRefreshTargetsOf/)
+    expect(INDEX).toMatch(/SELECTION_ROUTE_PATH, \{ headers: \{ accept: 'application\/json' \} \}/)
+  })
+
+  it('两段的标题行都是 flex（标题在左、刷新按钮在右），按钮样式复用 .action', () => {
+    for (const css of [SELECTION_CSS, BLOCK_CSS]) {
+      expect(css).toMatch(/\.titleRow \{\s*display: flex;/)
+      expect(css).toMatch(/\.titleAction \{\s*margin-left: auto;/)
+    }
+    expect(SELECTION).toMatch(/className=\{`\$\{styles\.action\} \$\{styles\.titleAction\}`\}/)
+    expect(BLOCK).toMatch(/className=\{`\$\{styles\.action\} \$\{styles\.titleAction\}`\}/)
+  })
+
+  it('「重新读取」本地重读按钮保持原位（工具条里，两段各一处）', () => {
+    expect(SELECTION).toMatch(/acpSelection\.reload/)
+    expect(BLOCK).toMatch(/acpVisibility\.reload/)
+  })
+})
+
+describe('展示名：preset id 剥 acp- 前缀', () => {
+  it('acp-codex → codex；不带前缀的原样返回', () => {
+    expect(refreshTargetLabel('acp-codex')).toBe('codex')
+    expect(refreshTargetLabel('acp-grok')).toBe('grok')
+    expect(refreshTargetLabel('grok')).toBe('grok')
+  })
+})
+
+describe('一次点击逐个刷新：refreshPresetsOneByOne', () => {
+  it('按给定顺序逐个 POST，每项先 loading 再 done，文案走 refreshMessage', async () => {
+    const bodies: string[] = []
+    const queue: ModelRefreshReply[] = [
+      { ok: true, kind: 'upstream', total: 13, added: 10, unverifiedWindow: 4 },
+      { ok: true, kind: 'reread' },
+      { ok: false, code: 'busy', error: 'running' },
+    ]
+    const fetchImpl = (async (_url: string | URL, init?: RequestInit) => {
+      bodies.push(String(init?.body))
+      return new Response(JSON.stringify(queue.shift()), { status: 200 })
+    }) as typeof fetch
+    const entries: { presetId: string; state: RefreshEntryState }[] = []
+    let successes = 0
+    await refreshPresetsOneByOne({
+      fetchImpl,
+      presetIds: ['acp-codex', 'acp-claude', 'acp-grok'],
+      onEntry: (presetId, state) => { entries.push({ presetId, state }) },
+      say: fallbackT,
+      onAnySuccess: () => { successes += 1 },
+    })
+    expect(bodies).toEqual([
+      JSON.stringify({ preset: 'acp-codex' }),
+      JSON.stringify({ preset: 'acp-claude' }),
+      JSON.stringify({ preset: 'acp-grok' }),
+    ])
+    const phasesOf = (presetId: string): string[] =>
+      entries.filter(entry => entry.presetId === presetId).map(entry => entry.state.phase)
+    expect(phasesOf('acp-codex')).toEqual(['loading', 'done'])
+    expect(phasesOf('acp-claude')).toEqual(['loading', 'done'])
+    expect(phasesOf('acp-grok')).toEqual(['loading', 'done'])
+    const codexDone = entries.filter(entry => entry.presetId === 'acp-codex').at(-1)?.state
+    expect(codexDone?.phase === 'done' && codexDone.ok).toBe(true)
+    expect(codexDone?.phase === 'done' && codexDone.text).toContain('已刷新：13 个模型（新增 10 个）')
+    const grokDone = entries.filter(entry => entry.presetId === 'acp-grok').at(-1)?.state
+    expect(grokDone?.phase === 'done' && grokDone.ok).toBe(false)
+    expect(grokDone?.phase === 'done' && grokDone.text).toBe('刷新正在进行中，请等它完成。')
+    expect(successes).toBe(1)
+  })
+
+  it('全部失败就不喊成功：onAnySuccess 一次都不调', async () => {
+    const fetchImpl = (async () => new Response(JSON.stringify({ ok: false, error: 'refused' }), { status: 200 })) as typeof fetch
+    let successes = 0
+    await refreshPresetsOneByOne({
+      fetchImpl,
+      presetIds: ['acp-codex', 'acp-claude'],
+      onEntry: () => {},
+      say: fallbackT,
+      onAnySuccess: () => { successes += 1 },
+    })
+    expect(successes).toBe(0)
+  })
+
+  it('单次调用抛错不炸循环：折成失败行继续下一个（防将来改坏 helper）', async () => {
+    let calls = 0
+    const refresh = (async () => {
+      calls += 1
+      if (calls === 1) throw new Error('boom')
+      return { ok: true, kind: 'reread' } satisfies ModelRefreshReply
+    }) as unknown as typeof requestModelRefresh
+    const done: { presetId: string; state: RefreshEntryState }[] = []
+    let successes = 0
+    await refreshPresetsOneByOne({
+      fetchImpl: (async () => new Response('{}', { status: 200 })) as typeof fetch,
+      presetIds: ['acp-codex', 'acp-claude'],
+      onEntry: (presetId, state) => {
+        if (state.phase === 'done') done.push({ presetId, state })
+      },
+      say: fallbackT,
+      onAnySuccess: () => { successes += 1 },
+      refresh,
+    })
+    expect(calls).toBe(2)
+    expect(done).toHaveLength(2)
+    expect(done[0]?.presetId).toBe('acp-codex')
+    expect(done[0]?.state.phase === 'done' && done[0].state.ok).toBe(false)
+    expect(done[0]?.state.phase === 'done' && done[0].state.text).toBe('刷新失败：boom')
+    expect(done[1]?.state.phase === 'done' && done[1].state.ok).toBe(true)
+    expect(successes).toBe(1)
+  })
+
+  it('空清单空转：不发请求、不喊成功', async () => {
+    let requests = 0
+    const fetchImpl = (async () => { requests += 1; return new Response('{}', { status: 200 }) }) as typeof fetch
+    await refreshPresetsOneByOne({
+      fetchImpl,
+      presetIds: [],
+      onEntry: () => {},
+      say: fallbackT,
+      onAnySuccess: () => { throw new Error('must not fire') },
+    })
+    expect(requests).toBe(0)
   })
 })
 

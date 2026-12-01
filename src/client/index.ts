@@ -224,6 +224,9 @@ export function apply(ctx: any, _config: unknown, log?: Log): () => void {
     face.readBlock = readModelBlockOf
     face.saveBlock = saveModelBlockOf
     face.refreshGlobalCatalog = () => { refreshGlobalCatalogSnapshot(() => ctx.get('modelDirectories')) }
+    // 「刷新模型列表」的枚举：本段列出的提供方是宿主 API-key 行，不在刷新路由
+    // 管辖内；按钮刷的是本插件挂载的 ACP preset，ids 复用 selection 路由的 GET。
+    face.refreshTargets = readRefreshTargetsOf
     registerModelBlockSection(slots as never, face as never, () => t('acpVisibility.title'))
 
     return () => {}
@@ -279,6 +282,23 @@ async function saveModelBlockOf(payload: Record<string, unknown>): Promise<unkno
     throw new Error(`${String((body as { code?: unknown }).code ?? 'failed')}: ${String((body as { error?: unknown }).error ?? '')}`)
   }
   return body
+}
+
+/**
+ * 枚举本插件挂载的 ACP preset id（`acp-grok`…，刷新器登记表的键）——屏蔽段
+ * 「刷新模型列表」按钮的刷新目标。复用 `/acp-agent/selection` 的 GET：它列出的
+ * 正是本插件 preset 行登记过的清单。坏情况都折成 reject（面板接住显示失败行），
+ * 从不让设置段崩；空清单如实回空（没有可刷的对象，按钮空转一次）。
+ */
+async function readRefreshTargetsOf(): Promise<readonly string[]> {
+  const res = await fetch(SELECTION_ROUTE_PATH, { headers: { accept: 'application/json' } })
+  const body: unknown = await res.json()
+  if (typeof body !== 'object' || body === null) throw new Error('bad-reply')
+  const presets = (body as { presets?: unknown }).presets
+  if (!Array.isArray(presets)) throw new Error('bad-reply')
+  return presets
+    .map(entry => (typeof entry === 'object' && entry !== null ? (entry as { preset?: unknown }).preset : undefined))
+    .filter((id): id is string => typeof id === 'string' && id !== '')
 }
 
 function catalogReaderOf(ctx: ClientPanelContext): (() => Promise<unknown>) | undefined {

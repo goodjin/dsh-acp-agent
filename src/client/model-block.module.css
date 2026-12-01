@@ -25,6 +25,19 @@
   line-height: 1.4;
 }
 
+/* 标题行：标题在左，「刷新模型列表」推到右端。与工具条的「重新读取」分工——
+   那个只重读本节清单，这个让宿主逐个 preset 拉上游。 */
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.titleAction {
+  margin-left: auto;
+  flex: none;
+}
+
 .intro {
   margin: 0;
   color: var(--dsw-alias-label-caption);
@@ -167,6 +180,12 @@
   margin: 0;
   color: var(--dsw-alias-label-caption);
   font-size: 12px;
+}
+
+/* 刷新失败的行：与白名单段的 stateBad 同款着色，不另起一套设计。 */
+.noteBad {
+  composes: note;
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .models {

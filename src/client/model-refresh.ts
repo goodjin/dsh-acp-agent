@@ -173,6 +173,57 @@ function reasonKeyOf(reason: ModelRefreshReason): string {
   }
 }
 
+/** One preset's refresh-button state: running, or the line it last answered with. */
+export type RefreshEntryState =
+  | { readonly phase: 'loading' }
+  | { readonly phase: 'done'; readonly ok: boolean; readonly text: string }
+
+/** What one section-level「刷新模型列表」button needs for a whole run. */
+export type RefreshAllRequest = {
+  /** The page's fetch (same seat the rest of the client reads with). */
+  readonly fetchImpl: typeof fetch
+  /** The preset ids to refresh, in display order (full ids: `acp-grok`…). */
+  readonly presetIds: readonly string[]
+  /** Report one preset's transition (loading, then its folded line). */
+  readonly onEntry: (presetId: string, state: RefreshEntryState) => void
+  /** The dictionary; the same seat the section renders the lines with. */
+  readonly say: RuntimeT
+  /** Called once when at least one preset answered `ok` (re-read the lists). */
+  readonly onAnySuccess?: () => void
+  /** Test seam: swap the per-preset call so a thrown error can be simulated. */
+  readonly refresh?: typeof requestModelRefresh
+}
+
+/**
+ * One button press, several presets: refresh them one at a time, in order.
+ *
+ * Sequential is deliberate — the ACP probes each start a short agent process,
+ * so running four of them at once because the user pressed one button is not
+ * a trade the panel should make on its own. The host locks per preset anyway
+ * (`busy`), so order costs nothing in correctness. The folded text per entry
+ * is `refreshMessage`'s; nothing here invents wording. `requestModelRefresh`
+ * never rejects — the per-entry catch only survives a future regression, so
+ * one bad call can neither take the panel down nor read as success.
+ */
+export async function refreshPresetsOneByOne(request: RefreshAllRequest): Promise<void> {
+  const refresh = request.refresh ?? requestModelRefresh
+  let anySuccess = false
+  for (const presetId of request.presetIds) {
+    request.onEntry(presetId, { phase: 'loading' })
+    let state: RefreshEntryState
+    try {
+      const reply = await refresh(request.fetchImpl, presetId)
+      if (reply.ok) anySuccess = true
+      state = { phase: 'done', ok: reply.ok, text: refreshMessage(reply, request.say) }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      state = { phase: 'done', ok: false, text: request.say('acpVisibility.refresh.failed', { reason }) }
+    }
+    request.onEntry(presetId, state)
+  }
+  if (anySuccess) request.onAnySuccess?.()
+}
+
 function countOf(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
 }
