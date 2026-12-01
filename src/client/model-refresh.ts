@@ -58,7 +58,10 @@ export type ModelRefreshReply =
  * Never rejects: every failure — network, non-JSON, unexpected shape — lands
  * in an `ok:false` reply the caller renders as a failure line.
  * @param fetchImpl - the page's fetch (injected for tests).
- * @param presetId - the ACP preset behind the pressed row (`acp:grok` → `grok`).
+ * @param presetId - the preset row's FULL id (`acp-codex`…): the same key the
+ *   host's refresher registry is written under (`registerModelRefresher`) and
+ *   what the selection route lists — not the catalog route (`acp:acp-codex`)
+ *   and not the bare agent kind (`codex`).
  */
 export async function requestModelRefresh(fetchImpl: typeof fetch, presetId: string): Promise<ModelRefreshReply> {
   let response: Response
