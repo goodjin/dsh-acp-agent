@@ -14,7 +14,12 @@ import { clearModelRefreshers, modelRefresherOf } from '../src/model-refresh.ts'
 import { EXPECTED_ROWS } from '../src/health.ts'
 import { refreshMessage, refreshPresetsOneByOne, requestModelRefresh } from '../src/client/model-refresh.ts'
 import type { ModelRefreshReply, RefreshEntryState } from '../src/client/model-refresh.ts'
-import { refreshTargetLabel } from '../src/client/model-block-section.tsx'
+import { emptyBlocked, modelBlockView, refreshTargetLabel } from '../src/client/model-block-section.tsx'
+import type { ModelBlockViewProps } from '../src/client/model-block-section.tsx'
+import { acpSelectionView } from '../src/client/acp-selection-section.tsx'
+import type { AcpSelectionViewProps } from '../src/client/acp-selection-section.tsx'
+import { styles as sharedStyles } from '../src/client/shared-ui.ts'
+import { byData, elements, indexOfData, text } from './support/element-tree.ts'
 import { de, en, es, fr, ja, pt, ru, zh, fallbackT } from '../src/client/locales.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -199,14 +204,12 @@ describe('按钮接线：两个设置段都挂了「刷新模型列表」', () =
   const SELECTION = readFileSync(`${ROOT}/src/client/acp-selection-section.tsx`, 'utf8')
   const BLOCK = readFileSync(`${ROOT}/src/client/model-block-section.tsx`, 'utf8')
   const INDEX = readFileSync(`${ROOT}/src/client/index.ts`, 'utf8')
-  const SELECTION_CSS = readFileSync(`${ROOT}/src/client/acp-selection.module.css`, 'utf8')
-  const BLOCK_CSS = readFileSync(`${ROOT}/src/client/model-block.module.css`, 'utf8')
 
   it('白名单段：走共享的逐个刷新 helper，按钮用现成文案，结果行进卡片', () => {
     expect(SELECTION).toMatch(/refreshPresetsOneByOne/)
     expect(SELECTION).toMatch(/acpVisibility\.refresh\.button/)
     expect(SELECTION).toMatch(/acpVisibility\.refresh\.refreshing/)
-    expect(SELECTION).toMatch(/refreshLineOf\(preset\.preset\)/)
+    expect(SELECTION).toMatch(/refreshLineOf\(refreshes, preset\.preset, say\)/)
     // preset id 就是按钮发的 agent 标识（与刷新器登记表同键）
     expect(SELECTION).toMatch(/presetIds: snapshot\.presets\.map\(preset => preset\.preset\)/)
   })
@@ -223,13 +226,11 @@ describe('按钮接线：两个设置段都挂了「刷新模型列表」', () =
     expect(INDEX).toMatch(/SELECTION_ROUTE_PATH, \{ headers: \{ accept: 'application\/json' \} \}/)
   })
 
-  it('两段的标题行都是 flex（标题在左、刷新按钮在右），按钮样式复用 .action', () => {
-    for (const css of [SELECTION_CSS, BLOCK_CSS]) {
-      expect(css).toMatch(/\.titleRow \{\s*display: flex;/)
-      expect(css).toMatch(/\.titleAction \{\s*margin-left: auto;/)
-    }
-    expect(SELECTION).toMatch(/className=\{`\$\{styles\.action\} \$\{styles\.titleAction\}`\}/)
-    expect(BLOCK).toMatch(/className=\{`\$\{styles\.action\} \$\{styles\.titleAction\}`\}/)
+  it('两段的标题行都换成共享的 TitleRow + ActionButton（不再是各自的 CSS 类名）', () => {
+    expect(SELECTION).toMatch(/<TitleRow/)
+    expect(SELECTION).toMatch(/<ActionButton/)
+    expect(BLOCK).toMatch(/<TitleRow/)
+    expect(BLOCK).toMatch(/<ActionButton/)
   })
 
   it('「重新读取」本地重读按钮保持原位（工具条里，两段各一处）', () => {
@@ -341,3 +342,261 @@ describe('一次点击逐个刷新：refreshPresetsOneByOne', () => {
   })
 })
 
+
+/**
+ * 旧断言 → 新断言的对应表（本次把「锁死 CSS 类名」换成「验证最终宿主元素树」）：
+ *
+ * | 旧断言 | 新断言 |
+ * | --- | --- |
+ * | 两份 CSS 里都有 `.titleRow { display: flex }` | 标题行元素的 style 就是共享 token `styles.titleRow`（`justify-content: space-between`） |
+ * | 两份 CSS 里都有 `.titleAction { margin-left: auto }` | 刷新按钮落在标题行的「动作」容器里，且在标题之后（标题左 / 动作右） |
+ * | 两段源码里都有 ``className={`${styles.action} ${styles.titleAction}`}`` | 刷新按钮是共享 `ActionButton`，带 `data-acp-*-refresh` 标识、忙时禁用、点击触发刷新 |
+ * | （无）按钮文案 | 按钮文案来自 `acpVisibility.refresh.button`（用记键的 `t` 验） |
+ * | （无）旧 `data-*` | provider 卡 `data-provider`、preset 卡 `data-preset`、清单 `data-disabled` 原样保留 |
+ */
+
+const BLOCK_PROVIDERS = [
+  { id: 'openai', name: 'OpenAI', models: [{ id: 'gpt-4o', name: 'GPT-4o' }] },
+]
+
+function blockProps(overrides: Partial<ModelBlockViewProps> = {}): ModelBlockViewProps {
+  return {
+    say: fallbackT,
+    snap: {
+      status: 'ready',
+      providers: BLOCK_PROVIDERS,
+      blocked: emptyBlocked(),
+      hostStatus: null,
+      error: null,
+    },
+    busy: null,
+    expanded: {},
+    confirmReset: false,
+    refreshes: {},
+    refreshOrder: [],
+    enumerateError: null,
+    refreshing: false,
+    refreshRunning: false,
+    refreshAvailable: true,
+    onReload: () => {},
+    onPost: () => {},
+    onExpand: () => {},
+    onConfirmReset: () => {},
+    onRefreshAll: () => {},
+    ...overrides,
+  }
+}
+
+function selectionProps(overrides: Partial<AcpSelectionViewProps> = {}): AcpSelectionViewProps {
+  return {
+    say: fallbackT,
+    snapshot: {
+      status: 'ready',
+      presets: [{
+        preset: 'acp-codex',
+        scope: 'acp-codex',
+        name: 'Codex',
+        models: [{ id: 'gpt-5', name: 'GPT-5' }],
+        selected: undefined,
+        custom: false,
+      }],
+      error: null,
+    },
+    busy: null,
+    refreshes: {},
+    refreshRunning: false,
+    onReload: () => {},
+    onToggleEnabled: () => {},
+    onToggleModel: () => {},
+    onSelectAll: () => {},
+    onInvertAll: () => {},
+    onRefreshAll: () => {},
+    ...overrides,
+  }
+}
+
+/** 记键的文案函数：键被谁问过、按钮上写的是什么，一眼可见。 */
+function spySay(): { say: (key: string, params?: Record<string, string | number>) => string; keys: string[] } {
+  const keys: string[] = []
+  return {
+    keys,
+    say: (key: string, params?: Record<string, string | number>): string => {
+      keys.push(key)
+      return `T:${key}`
+    },
+  }
+}
+
+describe('共享视图：屏蔽段（标题左 / 动作右）', () => {
+  it('标题行用共享 token，标题在左、刷新按钮在右', () => {
+    const view = modelBlockView(blockProps())
+    const row = byData(view, 'data-acp-model-block-title-row')
+    expect(row).toBeDefined()
+    // 标题行就是共享包那份 token（space-between ⇒ 动作被推到右端）
+    expect(row?.props.style).toBe(sharedStyles.titleRow)
+    const rowIndex = indexOfData(view, 'data-acp-model-block-title-row')
+    const titleIndex = indexOfData(view, 'data-acp-model-block-title')
+    const actionsIndex = indexOfData(view, 'data-acp-model-block-title-actions')
+    const buttonIndex = indexOfData(view, 'data-acp-model-block-refresh')
+    expect(titleIndex).toBeGreaterThan(rowIndex)
+    expect(actionsIndex).toBeGreaterThan(titleIndex)
+    expect(buttonIndex).toBeGreaterThan(actionsIndex)
+    // 按钮就在「动作」容器里，不是漂在标题行外面
+    const actions = byData(view, 'data-acp-model-block-title-actions')
+    expect(actions).toBeDefined()
+    expect(elements(actions).some(el => el.props['data-acp-model-block-refresh'] !== undefined)).toBe(true)
+  })
+
+  it('刷新按钮的文案来自 acpVisibility.refresh.button', () => {
+    const { say, keys } = spySay()
+    const view = modelBlockView(blockProps({ say }))
+    const button = byData(view, 'data-acp-model-block-refresh')
+    expect(text(button)).toBe('T:acpVisibility.refresh.button')
+    expect(keys).toContain('acpVisibility.refresh.button')
+  })
+
+  it('忙的时候按钮禁用；没有枚举入口也禁用；空闲时可点', () => {
+    const busyButton = byData(modelBlockView(blockProps({ refreshRunning: true })), 'data-acp-model-block-refresh')
+    expect(busyButton?.props.disabled).toBe(true)
+    const noTargets = byData(modelBlockView(blockProps({ refreshAvailable: false })), 'data-acp-model-block-refresh')
+    expect(noTargets?.props.disabled).toBe(true)
+    const idle = byData(modelBlockView(blockProps()), 'data-acp-model-block-refresh')
+    expect(idle?.props.disabled).toBe(false)
+  })
+
+  it('点刷新按钮就走刷新链路（回调被触发一次）', () => {
+    let clicks = 0
+    const view = modelBlockView(blockProps({ onRefreshAll: () => { clicks += 1 } }))
+    const button = byData(view, 'data-acp-model-block-refresh')
+    const onClick = button?.props.onClick
+    expect(typeof onClick).toBe('function')
+    ;(onClick as () => void)()
+    expect(clicks).toBe(1)
+  })
+
+  it('旧标识还在：provider 卡的 data-provider 与清单的 data-disabled', () => {
+    const view = modelBlockView(blockProps({
+      snap: {
+        status: 'ready',
+        providers: BLOCK_PROVIDERS,
+        blocked: { providers: ['openai'], models: [] },
+        hostStatus: null,
+        error: null,
+      },
+    }))
+    expect(byData(view, 'data-provider', 'openai')).toBeDefined()
+    expect(byData(view, 'data-disabled', true)).toBeDefined()
+  })
+
+  it('provider 卡与折叠照旧：模型多过阈值先折起来，展开后能收回去', () => {
+    const many = Array.from({ length: 21 }, (_, index) => ({ id: `m${index}`, name: `M${index}` }))
+    const folded = modelBlockView(blockProps({
+      snap: {
+        status: 'ready',
+        providers: [{ id: 'openai', name: 'OpenAI', models: many }],
+        blocked: emptyBlocked(),
+        hostStatus: null,
+        error: null,
+      },
+    }))
+    expect(text(folded)).toContain(fallbackT('acpVisibility.effective.expand', { count: 21 }))
+    const opened = modelBlockView(blockProps({
+      expanded: { openai: true },
+      snap: {
+        status: 'ready',
+        providers: [{ id: 'openai', name: 'OpenAI', models: many }],
+        blocked: emptyBlocked(),
+        hostStatus: null,
+        error: null,
+      },
+    }))
+    expect(text(opened)).toContain(fallbackT('acpVisibility.effective.collapse'))
+  })
+})
+
+describe('共享视图：白名单段（标题左 / 动作右）', () => {
+  it('标题行用共享 token，标题在左、刷新按钮在右', () => {
+    const view = acpSelectionView(selectionProps())
+    const row = byData(view, 'data-acp-selection-title-row')
+    expect(row?.props.style).toBe(sharedStyles.titleRow)
+    const rowIndex = indexOfData(view, 'data-acp-selection-title-row')
+    const titleIndex = indexOfData(view, 'data-acp-selection-title')
+    const actionsIndex = indexOfData(view, 'data-acp-selection-title-actions')
+    const buttonIndex = indexOfData(view, 'data-acp-selection-refresh')
+    expect(titleIndex).toBeGreaterThan(rowIndex)
+    expect(actionsIndex).toBeGreaterThan(titleIndex)
+    expect(buttonIndex).toBeGreaterThan(actionsIndex)
+    // 按钮就在「动作」容器里，不是漂在标题行外面
+    const actions = byData(view, 'data-acp-selection-title-actions')
+    expect(actions).toBeDefined()
+    expect(elements(actions).some(el => el.props['data-acp-selection-refresh'] !== undefined)).toBe(true)
+  })
+
+  it('刷新按钮的文案来自 acpVisibility.refresh.button', () => {
+    const { say, keys } = spySay()
+    const view = acpSelectionView(selectionProps({ say }))
+    const button = byData(view, 'data-acp-selection-refresh')
+    expect(text(button)).toBe('T:acpVisibility.refresh.button')
+    expect(keys).toContain('acpVisibility.refresh.button')
+  })
+
+  it('忙的时候按钮禁用；清单没到手 / 没有 preset 也禁用', () => {
+    const busyButton = byData(acpSelectionView(selectionProps({ refreshRunning: true })), 'data-acp-selection-refresh')
+    expect(busyButton?.props.disabled).toBe(true)
+    const loading = byData(
+      acpSelectionView(selectionProps({ snapshot: { status: 'loading', presets: [], error: null } })),
+      'data-acp-selection-refresh',
+    )
+    expect(loading?.props.disabled).toBe(true)
+    const idle = byData(acpSelectionView(selectionProps()), 'data-acp-selection-refresh')
+    expect(idle?.props.disabled).toBe(false)
+  })
+
+  it('清单读回来了但一个 preset 都没有：刷新按钮同样点不动', () => {
+    const noPresets = byData(
+      acpSelectionView(selectionProps({ snapshot: { status: 'ready', presets: [], error: null } })),
+      'data-acp-selection-refresh',
+    )
+    expect(noPresets).toBeDefined()
+    expect(noPresets?.props.disabled).toBe(true)
+  })
+
+  it('点刷新按钮就走刷新链路（回调被触发一次）', () => {
+    let clicks = 0
+    const view = acpSelectionView(selectionProps({ onRefreshAll: () => { clicks += 1 } }))
+    const button = byData(view, 'data-acp-selection-refresh')
+    const onClick = button?.props.onClick
+    expect(typeof onClick).toBe('function')
+    ;(onClick as () => void)()
+    expect(clicks).toBe(1)
+  })
+
+  it('旧标识还在：preset 卡的 data-preset 与清单的 data-disabled', () => {
+    const view = acpSelectionView(selectionProps({
+      snapshot: {
+        status: 'ready',
+        presets: [{
+          preset: 'acp-codex',
+          scope: 'acp-codex',
+          name: 'Codex',
+          models: [{ id: 'gpt-5', name: 'GPT-5' }],
+          selected: [],
+          custom: true,
+        }],
+        error: null,
+      },
+    }))
+    expect(byData(view, 'data-preset', 'acp-codex')).toBeDefined()
+    expect(byData(view, 'data-disabled', true)).toBeDefined()
+  })
+})
+
+describe('接线：面板把刷新按钮接到各自的 startRefreshAll', () => {
+  const SELECTION = readFileSync(`${ROOT}/src/client/acp-selection-section.tsx`, 'utf8')
+  const BLOCK = readFileSync(`${ROOT}/src/client/model-block-section.tsx`, 'utf8')
+
+  it('两段面板都把 startRefreshAll 作为刷新按钮的回调传进视图', () => {
+    expect(BLOCK).toMatch(/onRefreshAll: startRefreshAll/)
+    expect(SELECTION).toMatch(/onRefreshAll: startRefreshAll/)
+  })
+})
