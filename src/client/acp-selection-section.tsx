@@ -21,6 +21,7 @@ import type { ReactNode } from 'react'
 import { refreshGlobalCatalogSnapshot, refreshPresetsOneByOne } from './model-refresh.ts'
 import type { RefreshEntryState } from './model-refresh.ts'
 import { fallbackT } from './locales.ts'
+import { ActionButton, TitleRow, styles as sharedStyles } from './shared-ui.ts'
 import styles from './acp-selection.module.css'
 
 /** Shared identity of the settings rail row and the body it mounts. */
@@ -236,25 +237,6 @@ export function AcpSelectionPanel(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readSelections])
 
-  const checkedIdsOf = (preset: AcpSelectionPreset): Set<string> => {
-    // No selection yet = everything is on (default). The checkbox reflects the
-    // effective state, so an untouched model reads as checked.
-    const source = preset.selected ?? preset.models.map(model => model.id)
-    return new Set(source)
-  }
-
-  /**
-   * 顶层「启用此 agent」总闸的当前状态。
-   *
-   * 一处真相：开 = 该 preset 在白名单管控内（下面逐个勾选生效）；关 = 整个 agent
-   * 这轮不展示任何模型。落盘只有两种「关」的表达，二者都算关：
-   * - `selected === undefined` 永不该是关（没勾过 = 默认全开），所以关只来自
-   *   `custom && selected.length === 0`（显式空名单 []，宿主据此隐藏该 group）；
-   * - 其余（undefined 或 length>0）都是开。
-   * 这样与全选/反选/逐勾不打架：总闸只管「开/关」这一层，逐个勾选只管开着的
-   * 时候下面留哪几个，两层各管一摊，落盘值始终自洽。
-   */
-  const isEnabled = (preset: AcpSelectionPreset): boolean => presetEnabled(preset)
 
   /**
    * 顶层总闸切换。这是该 preset 唯一能写「空名单」的入口，故也复用单勾取消
@@ -353,34 +335,85 @@ export function AcpSelectionPanel(
     })
   }
 
-  /** One preset's refresh line, under its own card: running, or the answer. */
-  const refreshLineOf = (presetId: string): ReactNode => {
-    const refresh = refreshes[presetId]
-    if (refresh === undefined) return null
-    if (refresh.phase === 'loading') {
-      return <p className={styles.note} role="status">{say('acpVisibility.refresh.refreshing')}</p>
-    }
-    return (
-      <p className={refresh.ok ? styles.note : styles.stateBad} role={refresh.ok ? 'status' : 'alert'}>
-        {refresh.text}
-      </p>
-    )
-  }
+  return acpSelectionView({
+    say,
+    snapshot,
+    busy,
+    refreshes,
+    refreshRunning,
+    onReload: () => { void reloadSelections(readSelections) },
+    onToggleEnabled: toggleEnabled,
+    onToggleModel: toggle,
+    onSelectAll: selectAll,
+    onInvertAll: invertAll,
+    onRefreshAll: startRefreshAll,
+  })
+}
 
+/**
+ * 视图参数：状态与回调都摊在这里，渲染本身是纯函数。
+ *
+ * 拆出这一层是为了让测试能摊开宿主真正画出来的那棵元素树（本仓不挂
+ * react-dom，共享包的 helpers 同款做法：把函数组件就地展开），断言的是
+ * 「标题在左、动作在右、按钮禁用、点了会刷新」这些看得见的行为，而不是
+ * 源码里的类名。
+ */
+export type AcpSelectionViewProps = {
+  /** 文案函数。 */
+  readonly say: AcpSelectionT
+  /** 当前快照。 */
+  readonly snapshot: AcpSelectionSnapshot
+  /** 正在落盘的 preset（无则 null）。 */
+  readonly busy: string | null
+  /** 每个 preset 的刷新状态。 */
+  readonly refreshes: Readonly<Record<string, RefreshEntryState>>
+  /** 有刷新在跑（按钮据此禁用）。 */
+  readonly refreshRunning: boolean
+  /** 「重新读取」本节清单。 */
+  readonly onReload: () => void
+  /** 顶层总闸切换。 */
+  readonly onToggleEnabled: (preset: AcpSelectionPreset, on: boolean) => void
+  /** 单个模型勾选。 */
+  readonly onToggleModel: (preset: AcpSelectionPreset, modelId: string, checked: boolean) => void
+  /** 全选。 */
+  readonly onSelectAll: (preset: AcpSelectionPreset) => void
+  /** 反选。 */
+  readonly onInvertAll: (preset: AcpSelectionPreset) => void
+  /** 「刷新模型列表」：逐个刷新本节列出的 preset。 */
+  readonly onRefreshAll: () => void
+}
+
+/**
+ * 白名单段（挑哪些模型进选择器）的视图。
+ *
+ * 标题行与工具条走共享 UI 包（标题左 / 动作右，按钮与间距和其它插件一致），
+ * preset 卡与模型清单的 CSS 模块内部结构保持原样。
+ * @param props - 状态与回调。
+ * @returns 元素树。
+ */
+export function acpSelectionView(props: AcpSelectionViewProps): ReactNode {
+  const { say, snapshot, busy, refreshes, refreshRunning } = props
   return (
-    <div className={styles.root}>
-      <div className={styles.titleRow}>
-        <h2 className={styles.title}>{fallbackT('acpSelection.title')}</h2>
-        <button
-          type="button"
-          className={`${styles.action} ${styles.titleAction}`}
-          disabled={refreshRunning || snapshot.status !== 'ready' || snapshot.presets.length === 0}
-          onClick={() => { startRefreshAll() }}
-        >{say('acpVisibility.refresh.button')}</button>
-      </div>
+    <div className={styles.root} style={sharedStyles.root}>
+      <TitleRow
+        title={fallbackT('acpSelection.title')}
+        level={2}
+        attrs={{
+          row: 'data-acp-selection-title-row',
+          title: 'data-acp-selection-title',
+          actions: 'data-acp-selection-title-actions',
+        }}
+        actions={(
+          <ActionButton
+            attr="data-acp-selection-refresh"
+            disabled={refreshRunning || snapshot.status !== 'ready' || snapshot.presets.length === 0}
+            onClick={props.onRefreshAll}
+          >{say('acpVisibility.refresh.button')}</ActionButton>
+        )}
+      />
       <p className={styles.intro}>{fallbackT('acpSelection.intro')}</p>
-      <div className={styles.toolbar}>
-        <span className={styles.summary}>
+      <div className={styles.toolbar} style={sharedStyles.toolbar}>
+        <span className={styles.summary} style={sharedStyles.summary}>
           {fallbackT('acpSelection.summary', {
             presets: snapshot.presets.length,
             models: snapshot.presets.reduce((total, preset) => total + preset.models.length, 0),
@@ -389,8 +422,9 @@ export function AcpSelectionPanel(
         <button
           type="button"
           className={styles.action}
+          style={sharedStyles.action}
           disabled={snapshot.status === 'loading'}
-          onClick={() => { void reloadSelections(readSelections) }}
+          onClick={props.onReload}
         >{fallbackT('acpSelection.reload')}</button>
       </div>
       {snapshot.status === 'error' && snapshot.error !== null && (
@@ -399,7 +433,8 @@ export function AcpSelectionPanel(
           <button
             type="button"
             className={styles.action}
-            onClick={() => { void reloadSelections(readSelections) }}
+            style={sharedStyles.action}
+            onClick={props.onReload}
           >{fallbackT('acpSelection.retry')}</button>
         </div>
       )}
@@ -416,10 +451,10 @@ export function AcpSelectionPanel(
                     <label className={styles.enableToggle}>
                       <input
                         type="checkbox"
-                        checked={isEnabled(preset)}
+                        checked={presetEnabled(preset)}
                         disabled={busy === preset.preset || preset.models.length === 0}
                         aria-label={fallbackT('acpSelection.enableNamed', { preset: preset.name })}
-                        onChange={event => { toggleEnabled(preset, event.target.checked) }}
+                        onChange={event => { props.onToggleEnabled(preset, event.target.checked) }}
                       />
                       <span className={styles.presetName}>{preset.name}</span>
                     </label>
@@ -429,14 +464,14 @@ export function AcpSelectionPanel(
                         <button
                           type="button"
                           className={styles.action}
-                          disabled={busy === preset.preset || !isEnabled(preset)}
-                          onClick={() => { selectAll(preset) }}
+                          disabled={busy === preset.preset || !presetEnabled(preset)}
+                          onClick={() => { props.onSelectAll(preset) }}
                         >{fallbackT('acpSelection.selectAll')}</button>
                         <button
                           type="button"
                           className={styles.action}
-                          disabled={busy === preset.preset || !isEnabled(preset)}
-                          onClick={() => { invertAll(preset) }}
+                          disabled={busy === preset.preset || !presetEnabled(preset)}
+                          onClick={() => { props.onInvertAll(preset) }}
                         >{fallbackT('acpSelection.invertAll')}</button>
                       </span>
                     )}
@@ -444,16 +479,16 @@ export function AcpSelectionPanel(
                   {preset.models.length === 0
                     ? <p className={styles.note}>{fallbackT('acpSelection.noModels')}</p>
                     : (
-                      <ul className={styles.models} data-disabled={!isEnabled(preset) || undefined}>
+                      <ul className={styles.models} data-disabled={!presetEnabled(preset) || undefined}>
                         {preset.models.map(model => (
                           <li key={model.id}>
                             <label>
                               <input
                                 type="checkbox"
-                                checked={isEnabled(preset) && checkedIdsOf(preset).has(model.id)}
-                                disabled={busy === preset.preset || !isEnabled(preset)}
+                                checked={presetEnabled(preset) && checkedIdsOf(preset).has(model.id)}
+                                disabled={busy === preset.preset || !presetEnabled(preset)}
                                 aria-label={fallbackT('acpSelection.modelToggleNamed', { name: model.name, preset: preset.name })}
-                                onChange={event => { toggle(preset, model.id, event.target.checked) }}
+                                onChange={event => { props.onToggleModel(preset, model.id, event.target.checked) }}
                               />
                               <span>{model.name}</span>
                               <code className={styles.modelId}>{model.id}</code>
@@ -462,12 +497,46 @@ export function AcpSelectionPanel(
                         ))}
                       </ul>
                     )}
-                  {refreshLineOf(preset.preset)}
+                  {refreshLineOf(refreshes, preset.preset, say)}
                 </div>
               ))}
             </div>
       )}
     </div>
+  )
+}
+
+/**
+ * 一个 preset 的勾选状态：没勾过 = 默认全在。
+ * @param preset - 该 preset 小节。
+ * @returns 勾上的模型 id。
+ */
+export function checkedIdsOf(preset: AcpSelectionPreset): Set<string> {
+  const source = preset.selected ?? preset.models.map(model => model.id)
+  return new Set(source)
+}
+
+/**
+ * One preset's refresh line, under its own card: running, or the answer.
+ * @param refreshes - 每个 preset 的刷新状态。
+ * @param presetId - 该 preset 的 id。
+ * @param say - 文案函数。
+ * @returns 一行状态，或 null（没刷过）。
+ */
+function refreshLineOf(
+  refreshes: Readonly<Record<string, RefreshEntryState>>,
+  presetId: string,
+  say: AcpSelectionT,
+): ReactNode {
+  const refresh = refreshes[presetId]
+  if (refresh === undefined) return null
+  if (refresh.phase === 'loading') {
+    return <p className={styles.note} role="status">{say('acpVisibility.refresh.refreshing')}</p>
+  }
+  return (
+    <p className={refresh.ok ? styles.note : styles.stateBad} role={refresh.ok ? 'status' : 'alert'}>
+      {refresh.text}
+    </p>
   )
 }
 

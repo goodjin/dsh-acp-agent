@@ -23,6 +23,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { ActionButton, TitleRow, styles as sharedStyles } from './shared-ui.ts'
 import { fallbackT } from './locales.ts'
 import { refreshPresetsOneByOne } from './model-refresh.ts'
 import type { RefreshEntryState } from './model-refresh.ts'
@@ -469,20 +470,106 @@ export function ModelBlockPanel(
       .finally(() => setRefreshing(false))
   }
 
+  return modelBlockView({
+    say,
+    snap,
+    busy,
+    expanded,
+    confirmReset,
+    refreshes,
+    refreshOrder,
+    enumerateError,
+    refreshing,
+    refreshRunning,
+    // 没有接线层给的枚举入口就点不动（老接线 / 测试环境）。
+    refreshAvailable: refreshTargets !== undefined,
+    onReload: () => { void reload() },
+    onPost: post,
+    onExpand: (providerId: string, open: boolean) => {
+      setExpanded(current => ({ ...current, [providerId]: open }))
+    },
+    onConfirmReset: setConfirmReset,
+    onRefreshAll: startRefreshAll,
+  })
+}
+
+/**
+ * 视图参数：状态与回调都摊在这里，渲染本身是纯函数。
+ *
+ * 拆出这一层是为了让测试能摊开宿主真正画出来的那棵元素树（本仓不挂
+ * react-dom，共享包的 helpers 同款做法：把函数组件就地展开），断言的是
+ * 「标题在左、动作在右、按钮禁用、点了会刷新」这些看得见的行为，而不是
+ * 源码里的类名。
+ */
+export type ModelBlockViewProps = {
+  /** 文案函数。 */
+  readonly say: ModelBlockT
+  /** 当前快照。 */
+  readonly snap: ModelBlockSnapshot
+  /** 正在落盘的键（无则 null）。 */
+  readonly busy: string | null
+  /** 展开了哪些提供方。 */
+  readonly expanded: Readonly<Record<string, boolean>>
+  /** 「全部恢复」是不是在等确认。 */
+  readonly confirmReset: boolean
+  /** 每个 preset 的刷新状态。 */
+  readonly refreshes: Readonly<Record<string, RefreshEntryState>>
+  /** 刷新的 preset 顺序。 */
+  readonly refreshOrder: readonly string[]
+  /** 枚举 preset 失败的原因。 */
+  readonly enumerateError: string | null
+  /** 正在枚举 / 刷新。 */
+  readonly refreshing: boolean
+  /** 有刷新在跑（按钮据此禁用）。 */
+  readonly refreshRunning: boolean
+  /** 接线层给了枚举入口（没有就禁用刷新按钮）。 */
+  readonly refreshAvailable: boolean
+  /** 「重新读取」本地清单。 */
+  readonly onReload: () => void
+  /** 落盘一个动作。 */
+  readonly onPost: (key: string, payload: Record<string, unknown>) => void
+  /** 展开 / 收起某个提供方的模型清单。 */
+  readonly onExpand: (providerId: string, open: boolean) => void
+  /** 「全部恢复」的确认态。 */
+  readonly onConfirmReset: (confirm: boolean) => void
+  /** 「刷新模型列表」：逐个刷新本插件挂载的 ACP preset。 */
+  readonly onRefreshAll: () => void
+}
+
+/**
+ * 屏蔽提供方与模型：这一段的视图。
+ *
+ * 标题行与工具条走共享 UI 包（标题左 / 动作右，按钮与间距和其它插件一致），
+ * provider 卡、折叠与 CSS 模块内部结构保持原样。
+ * @param props - 状态与回调。
+ * @returns 元素树。
+ */
+export function modelBlockView(props: ModelBlockViewProps): ReactNode {
+  const {
+    say, snap, busy, expanded, confirmReset, refreshes,
+    refreshOrder, enumerateError, refreshing, refreshRunning, refreshAvailable,
+  } = props
   const lines = statusLines(snap.hostStatus, snap.status === 'error' ? (snap.error ?? 'read-failed') : null, snap.blocked)
   const counts = blockedCounts(snap.blocked)
 
   return (
-    <div className={styles.root}>
-      <div className={styles.titleRow}>
-        <h2 className={styles.title}>{say('acpVisibility.title')}</h2>
-        <button
-          type="button"
-          className={`${styles.action} ${styles.titleAction}`}
-          disabled={refreshRunning || refreshTargets === undefined}
-          onClick={() => { startRefreshAll() }}
-        >{say('acpVisibility.refresh.button')}</button>
-      </div>
+    <div className={styles.root} style={sharedStyles.root}>
+      <TitleRow
+        title={say('acpVisibility.title')}
+        level={2}
+        attrs={{
+          row: 'data-acp-model-block-title-row',
+          title: 'data-acp-model-block-title',
+          actions: 'data-acp-model-block-title-actions',
+        }}
+        actions={(
+          <ActionButton
+            attr="data-acp-model-block-refresh"
+            disabled={refreshRunning || !refreshAvailable}
+            onClick={props.onRefreshAll}
+          >{say('acpVisibility.refresh.button')}</ActionButton>
+        )}
+      />
       {(refreshing || enumerateError !== null || refreshOrder.length > 0) && (
         <div>
           {refreshing && refreshOrder.length === 0 && enumerateError === null && (
@@ -528,8 +615,8 @@ export function ModelBlockPanel(
           </p>
         ))}
       </div>
-      <div className={styles.toolbar}>
-        <span className={styles.summary}>
+      <div className={styles.toolbar} style={sharedStyles.toolbar}>
+        <span className={styles.summary} style={sharedStyles.summary}>
           {counts.providers === 0 && counts.models === 0
             ? say('acpVisibility.summaryNone')
             : say('acpVisibility.summary', { agents: counts.providers, models: counts.models })}
@@ -537,8 +624,9 @@ export function ModelBlockPanel(
         <button
           type="button"
           className={styles.action}
+          style={sharedStyles.action}
           disabled={snap.status === 'loading' || busy !== null}
-          onClick={() => { void reload() }}
+          onClick={props.onReload}
         >{say('acpVisibility.reload')}</button>
         {confirmReset
           ? (
@@ -546,17 +634,19 @@ export function ModelBlockPanel(
               <button
                 type="button"
                 className={`${styles.action} ${styles.actionDanger}`}
+                style={{ ...sharedStyles.action, borderColor: 'var(--dsw-alias-state-error-primary)', color: 'var(--dsw-alias-state-error-primary)' }}
                 disabled={busy !== null}
                 onClick={() => {
-                  setConfirmReset(false)
-                  post('reset', { action: 'reset' })
+                  props.onConfirmReset(false)
+                  props.onPost('reset', { action: 'reset' })
                 }}
               >{say('acpVisibility.effective.resetConfirm')}</button>
               <button
                 type="button"
                 className={styles.action}
+                style={sharedStyles.action}
                 disabled={busy !== null}
-                onClick={() => setConfirmReset(false)}
+                onClick={() => props.onConfirmReset(false)}
               >{say('acpVisibility.effective.cancel')}</button>
             </>
           )
@@ -564,8 +654,9 @@ export function ModelBlockPanel(
             <button
               type="button"
               className={styles.action}
+              style={sharedStyles.action}
               disabled={snap.status !== 'ready' || busy !== null || (counts.providers === 0 && counts.models === 0)}
-              onClick={() => setConfirmReset(true)}
+              onClick={() => props.onConfirmReset(true)}
             >{say('acpVisibility.reset')}</button>
           )}
       </div>
@@ -590,7 +681,7 @@ export function ModelBlockPanel(
                       disabled={busy !== null}
                       aria-label={say('acpVisibility.agentToggleNamed', { name: provider.name })}
                       onChange={event => {
-                        post(provider.id, providerPayload(provider.id, event.target.checked))
+                        props.onPost(provider.id, providerPayload(provider.id, event.target.checked))
                       }}
                     />
                     <span className={styles.name}>{provider.name}</span>
@@ -606,7 +697,7 @@ export function ModelBlockPanel(
                           <button
                             type="button"
                             className={styles.action}
-                            onClick={() => setExpanded(current => ({ ...current, [provider.id]: true }))}
+                            onClick={() => props.onExpand(provider.id, true)}
                           >{say('acpVisibility.effective.expand', { count: provider.models.length })}</button>
                         )
                         : (
@@ -621,7 +712,7 @@ export function ModelBlockPanel(
                                       disabled={busy !== null || providerBlocked}
                                       aria-label={say('acpVisibility.modelToggleNamed', { name: model.name })}
                                       onChange={event => {
-                                        post(`${provider.id}/${model.id}`, modelPayload(provider.id, model.id, event.target.checked))
+                                        props.onPost(`${provider.id}/${model.id}`, modelPayload(provider.id, model.id, event.target.checked))
                                       }}
                                     />
                                     <span>{model.name}</span>
@@ -634,7 +725,7 @@ export function ModelBlockPanel(
                               <button
                                 type="button"
                                 className={styles.action}
-                                onClick={() => setExpanded(current => ({ ...current, [provider.id]: false }))}
+                                onClick={() => props.onExpand(provider.id, false)}
                               >{say('acpVisibility.effective.collapse')}</button>
                             )}
                           </>
@@ -652,6 +743,7 @@ export function ModelBlockPanel(
     </div>
   )
 }
+
 
 function lineClass(tone: ModelBlockStatusLine['tone']): string {
   if (tone === 'error') return styles.lineError ?? ''
