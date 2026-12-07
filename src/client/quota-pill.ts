@@ -16,8 +16,10 @@
  * `--dsw-static-red-500`，过半 `--dsw-alias-state-warn-label`。
  */
 
-import { createElement } from 'react'
+import { createElement, useCallback, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+import { WindowQuotaView } from '@goodjin2/dsh-model-settings-ui'
+import type { WindowQuotaGroup } from '@goodjin2/dsh-model-settings-ui'
 import { IconDatabaseOutlineRegular, IconGaugeOutlineRegular, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { loginChipOf, loginOfferOfBody, sameLoginOffer } from './quota-login.ts'
 import type { QuotaLoginOffer } from './quota-login.ts'
@@ -669,6 +671,74 @@ export function registerQuotaDockPills(
       spec,
     }),
   )) as () => void
+}
+
+/**
+ * One provider's quota snapshot as the shared window view wants it.
+ *
+ * The windows are listed only when the route really sent them (a missing
+ * window is never drawn as 0%), the tier rides on the group, and the credit
+ * member is appended as an extra line with the same wording as the pill.
+ *
+ * @param quota - the poller snapshot for this provider.
+ * @param spec - the provider's quota spec (wording namespace and credit rule).
+ * @param t - the wording seat.
+ * @returns the groups for {@link WindowQuotaView}; empty when there is nothing.
+ */
+export function windowQuotaGroupsOf(
+  quota: QuotaWindows | undefined,
+  spec: QuotaPillSpec,
+  t: RuntimeT,
+): WindowQuotaGroup[] {
+  if (quota === undefined) return []
+  const windows = [quota.fiveHour, quota.weekly].filter((window): window is QuotaWindow => window !== undefined)
+  const credit = spec.showCredit ? quota.credit : undefined
+  if (windows.length === 0 && credit === undefined) return []
+  const title = t('quota.section.title', { provider: spec.provider })
+  // 档位：Grok 的套餐名（tier）优先；没有时用路由给的 level（Codex 等的套餐档）。
+  const level = quota.tier ?? quota.level
+  return [{
+    title,
+    label: title,
+    ...(level === undefined ? {} : { level }),
+    windows: windows.map(window => ({
+      kind: window.kind,
+      ...(window.percent === undefined ? {} : { percent: window.percent }),
+      ...(window.used === undefined ? {} : { used: window.used }),
+      ...(window.total === undefined ? {} : { total: window.total }),
+      ...(window.resetAt === undefined ? {} : { resetAt: window.resetAt }),
+    })),
+  }]
+}
+
+/**
+ * One provider's quota block for its own settings area: the windows plus the
+ * login chip when the grant is gone. It never draws another provider's numbers.
+ *
+ * @param props - the poller of this provider, its spec and the wording seat.
+ * @returns the block element.
+ */
+export function ProviderQuotaBlock({ poller, spec, t = fallbackT }: {
+  poller?: QuotaPoller
+  spec: QuotaPillSpec
+  t?: RuntimeT
+}): ReactNode {
+  const subscribe = useCallback((listener: () => void) => poller?.subscribe(listener) ?? (() => {}), [poller])
+  const quota = useSyncExternalStore(subscribe, () => poller?.getSnapshot())
+  const login = useSyncExternalStore(subscribe, () => poller?.getLogin())
+  const groups = windowQuotaGroupsOf(quota, spec, t)
+  return createElement('div', { 'data-acp-provider-quota': spec.provider },
+    createElement(WindowQuotaView, {
+      groups,
+      loading: quota === undefined && login === undefined,
+      ...(login === undefined
+        ? {}
+        : { loginExpired: true, loginMessage: t('quota.login.title'), loginAction: loginChip(login, t, spec) }),
+    }),
+    quota?.credit === undefined || !spec.showCredit
+      ? null
+      : createElement('div', null, creditPillOf(quota.credit, t, spec)),
+  )
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

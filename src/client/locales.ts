@@ -14,7 +14,7 @@ export type ClientLocaleKey =
   | 'lostInput.title' | 'lostInput.hint' | 'lostInput.copy' | 'lostInput.copied'
   | 'lostInput.resend' | 'lostInput.sending' | 'lostInput.sent' | 'lostInput.failed'
   | 'lostInput.attachments' | 'lostInput.emptyText'
-  | 'quota.fiveHour.label' | 'quota.weekly.label'
+  | 'quota.section.title' | 'quota.fiveHour.label' | 'quota.weekly.label'
   | 'quota.resetAt'
   | 'quota.codex.window.title' | 'quota.codex.credit' | 'quota.codex.creditTitle'
   | 'quota.claude.fiveHour.title' | 'quota.claude.weekly.title'
@@ -70,6 +70,7 @@ export const zh: Record<ClientLocaleKey, string> = {
   'lostInput.failed': '重发失败：{reason}',
   'lostInput.attachments': '原请求带附件或没有文本，只能复制原文。',
   'lostInput.emptyText': '（原请求没有文本）',
+  'quota.section.title': '{provider} 额度',
   'quota.fiveHour.label': '5小时 {percent}%',
   'quota.weekly.label': '周 {percent}%',
   'quota.resetAt': '，{reset} 重置',
@@ -171,6 +172,7 @@ export const en: Record<ClientLocaleKey, string> = {
   'lostInput.failed': 'Sending again failed: {reason}',
   'lostInput.attachments': 'The original request had attachments or no text, so only the text can be copied.',
   'lostInput.emptyText': '(the original request had no text)',
+  'quota.section.title': '{provider} quota',
   'quota.fiveHour.label': '5h {percent}%',
   'quota.weekly.label': 'wk {percent}%',
   'quota.resetAt': ', resets {reset}',
