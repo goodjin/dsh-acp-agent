@@ -23,6 +23,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { PropsRuntime, SlotCore, SlotMap } from '@deepseek-ai/dsh-client-ui-slots'
 
 import { createQuotaPoller, QUOTA_PILL_SPECS, registerQuotaDockPills, remoteBalanceFetcher, routeQuotaFetcher } from './quota-pill.ts'
+import type { QuotaPillSpec, QuotaPoller } from './quota-pill.ts'
 import type { QuotaPillServices } from './quota-pill.ts'
 import { refreshGlobalCatalogSnapshot } from './model-refresh.ts'
 import { registerInterruptedTurnRecovery } from './interrupted-turn-recovery.ts'
@@ -123,6 +124,9 @@ export function apply(ctx: any, _config: unknown, log?: Log): () => void {
     }
   }
 
+  // 各家额度轮询器（与 composer 胶囊共用）；设置页各段按 provider 读取。
+  let quotaPollers: { spec: QuotaPillSpec; poller: QuotaPoller }[] | undefined
+
   // Quota pills below composer
   safeRegister('quota pills', () => {
     // 这两个服务由别的插件提供，apply 这一刻未必已经起来：快照下来会永久是
@@ -140,6 +144,7 @@ export function apply(ctx: any, _config: unknown, log?: Log): () => void {
     // 不渲染——哪一家都不出现（2026-11 现场：迁进本仓时这段装配丢了，只剩
     // 一条，而且那只轮询器从没开跑）。取数失败也要说一句，别静默。
     const disposers: (() => void)[] = []
+    const quotaEntries: { spec: QuotaPillSpec; poller: QuotaPoller }[] = []
     for (const spec of QUOTA_PILL_SPECS) {
       // 有 routePath 的走宿主路由；DeepSeek 的余额与设置页同源，直接走 remote
       // 通道（`remote.account.getBalance`），不该去问一条不存在的路由。
@@ -154,6 +159,7 @@ export function apply(ctx: any, _config: unknown, log?: Log): () => void {
         report: message => { say(`${spec.dockId}: ${message}`) },
       })
       poller.start()
+      quotaEntries.push({ spec, poller })
       disposers.push(() => { poller.dispose() })
       disposers.push(registerQuotaDockPills(ctx.slots, poller, services, spec))
       // 回到页面时补问一次：轮询间隔五分钟，标签页睡着时它不跑。
@@ -165,6 +171,8 @@ export function apply(ctx: any, _config: unknown, log?: Log): () => void {
         disposers.push(() => { window.removeEventListener('visibilitychange', onVisible) })
       }
     }
+    // 设置页各家额度区读的就是这几只轮询器：同一份数据、同一路由，不另开请求。
+    quotaPollers = quotaEntries
     // 收尾：停掉轮询器、撤掉 dock 条目。
     ctx.effect(() => () => { for (const dispose of disposers.splice(0)) dispose() }, 'acp-agent: quota pills')
   }, say)
@@ -209,6 +217,8 @@ export function apply(ctx: any, _config: unknown, log?: Log): () => void {
     face.refreshGlobalCatalog = () => { refreshGlobalCatalogSnapshot(() => ctx.get('modelDirectories')) }
     face.readSelections = readSelectionsOf
     face.saveSelection = saveSelectionOf
+    // 额度只画在各家自己的卡片/区域里：把与胶囊同源的轮询器交给这一节。
+    if (quotaPollers !== undefined) face.quotaPollers = quotaPollers
     registerAcpSelectionSection(slots as never, face as never, () => t('acpSelection.label'))
 
     return () => {}

@@ -20,6 +20,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { refreshGlobalCatalogSnapshot, refreshPresetsOneByOne } from './model-refresh.ts'
 import type { RefreshEntryState } from './model-refresh.ts'
+import { ProviderQuotaBlock } from './quota-pill.ts'
+import type { QuotaPillSpec, QuotaPoller } from './quota-pill.ts'
 import { fallbackT } from './locales.ts'
 import { ActionButton, TitleRow, styles as sharedStyles } from './shared-ui.ts'
 import styles from './acp-selection.module.css'
@@ -84,6 +86,11 @@ export type AcpSelectionBusinessProps = {
    * 勾选落盘成功后让输入框的模型选择器失效重载（全局目录快照的 `refresh()`）。
    */
   readonly refreshGlobalCatalog?: (() => void) | undefined
+  /**
+   * 本插件各 provider 的额度轮询器（与 composer 胶囊同源，apply 里各建一只）。
+   * 每个 provider 的额度只画在它自己的卡片里，不汇总。
+   */
+  readonly quotaPollers?: readonly { readonly spec: QuotaPillSpec; readonly poller: QuotaPoller }[] | undefined
 }
 
 /** The wiring's face plus the framework's `t` seat. */
@@ -211,7 +218,7 @@ export function registerAcpSelectionSection(
  * @param props - injected face plus the locale seat.
  */
 export function AcpSelectionPanel(
-  { readSelections, saveSelection, refreshGlobalCatalog, t }: AcpSelectionPanelProps,
+  { readSelections, saveSelection, refreshGlobalCatalog, quotaPollers, t }: AcpSelectionPanelProps,
 ): ReactNode {
   const say = t ?? fallbackT
   const snapshot = useSyncExternalStore(
@@ -347,6 +354,7 @@ export function AcpSelectionPanel(
     onSelectAll: selectAll,
     onInvertAll: invertAll,
     onRefreshAll: startRefreshAll,
+    ...(quotaPollers === undefined ? {} : { quotaPollers }),
   })
 }
 
@@ -381,6 +389,8 @@ export type AcpSelectionViewProps = {
   readonly onInvertAll: (preset: AcpSelectionPreset) => void
   /** 「刷新模型列表」：逐个刷新本节列出的 preset。 */
   readonly onRefreshAll: () => void
+  /** 各家额度轮询器；每个 provider 的额度只画在它自己的区域。 */
+  readonly quotaPollers?: AcpSelectionBusinessProps['quotaPollers']
 }
 
 /**
@@ -392,7 +402,7 @@ export type AcpSelectionViewProps = {
  * @returns 元素树。
  */
 export function acpSelectionView(props: AcpSelectionViewProps): ReactNode {
-  const { say, snapshot, busy, refreshes, refreshRunning } = props
+  const { say, snapshot, busy, refreshes, refreshRunning, quotaPollers } = props
   return (
     <div className={styles.root} style={sharedStyles.root}>
       <TitleRow
@@ -498,10 +508,53 @@ export function acpSelectionView(props: AcpSelectionViewProps): ReactNode {
                       </ul>
                     )}
                   {refreshLineOf(refreshes, preset.preset, say)}
+                  {quotaBlockOf(quotaPollers, `acp:${preset.preset}`, say)}
                 </div>
               ))}
             </div>
       )}
+      {snapshot.status === 'ready' ? deepseekQuotaBlock(quotaPollers, say) : null}
+    </div>
+  )
+}
+
+/**
+ * 一个 provider 的额度块：只在它的轮询器存在时画，挂在它自己的卡片里。
+ * @param pollers - apply 里建的各家轮询器。
+ * @param providerId - 目录里的 provider id（如 `acp:acp-codex`）。
+ * @param say - 文案函数。
+ * @returns 额度块，或 null。
+ */
+function quotaBlockOf(
+  pollers: AcpSelectionBusinessProps['quotaPollers'],
+  providerId: string,
+  say: AcpSelectionT,
+): ReactNode {
+  const entry = pollers?.find(item => item.spec.providerId.includes(providerId))
+  if (entry === undefined) return null
+  return <ProviderQuotaBlock poller={entry.poller} spec={entry.spec} t={say} />
+}
+
+/**
+ * DeepSeek 官方账户的额度块：它不是 ACP preset，没有卡片可挂，
+ * 所以在 preset 列表之后单独给它一块（仍然只画它自己的数字）。
+ * @param pollers - apply 里建的各家轮询器。
+ * @param say - 文案函数。
+ * @returns 额度块，或 null。
+ */
+function deepseekQuotaBlock(
+  pollers: AcpSelectionBusinessProps['quotaPollers'],
+  say: AcpSelectionT,
+): ReactNode {
+  const entry = pollers?.find(item => item.spec.provider === 'deepseek')
+  if (entry === undefined) return null
+  return (
+    <div className={styles.preset} data-preset="deepseek-account">
+      <div className={styles.presetHead}>
+        <span className={styles.presetName}>DeepSeek</span>
+        <code className={styles.route}>deepseek-account</code>
+      </div>
+      <ProviderQuotaBlock poller={entry.poller} spec={entry.spec} t={say} />
     </div>
   )
 }
