@@ -28,7 +28,6 @@ import type { QuotaPillServices } from './quota-pill.ts'
 import { refreshGlobalCatalogSnapshot } from './model-refresh.ts'
 import { registerInterruptedTurnRecovery } from './interrupted-turn-recovery.ts'
 import { SELECTION_ROUTE_PATH, registerAcpSelectionSection } from './acp-selection-section.tsx'
-import { MODEL_BLOCK_ROUTE_PATH, registerModelBlockSection } from './model-block-section.tsx'
 import { createElement } from 'react'
 import { AgentSwitchHandoverCard, agentSwitchHandoverDefinition, registerAgentSwitchHandoverSurface } from './handover-card.ts'
 import { registerLostInputSurface } from './lost-input.ts'
@@ -224,25 +223,7 @@ export function apply(ctx: any, _config: unknown, log?: Log): () => void {
     return () => {}
   }, say)
 
-  // Settings section「屏蔽提供方与模型」: hide key-backed providers/models on this
-  // machine. Separate from the ACP whitelist above — this one is about providers
-  // the host itself routes (API keys), and its hiding is enforced on the send
-  // path by the host row's `llm.prepareCall` wrap.
-  safeRegister('model block section', () => {
-    const slots = (ctx as { slots: unknown }).slots
-    const face: Record<string, unknown> = { t }
-    face.readBlock = readModelBlockOf
-    face.saveBlock = saveModelBlockOf
-    face.refreshGlobalCatalog = () => { refreshGlobalCatalogSnapshot(() => ctx.get('modelDirectories')) }
-    // 「刷新模型列表」的枚举：本段列出的提供方是宿主 API-key 行，不在刷新路由
-    // 管辖内；按钮刷的是本插件挂载的 ACP preset，ids 复用 selection 路由的 GET。
-    face.refreshTargets = readRefreshTargetsOf
-    registerModelBlockSection(slots as never, face as never, () => t('acpVisibility.title'))
-
     return () => {}
-  }, say)
-
-  return () => {}
 }
 
 /**
@@ -268,48 +249,8 @@ async function saveSelectionOf(preset: string, ids: readonly string[] | undefine
   if (!res.ok) throw new Error(`保存失败（${String(res.status)}）`)
 }
 
-/**
- * 读 `/acp-agent/model-block`（GET）：未过滤的提供方/模型清单 + 屏蔽名单 + 宿主
- * 自检。坏情况都折成 reject（section 接住显示重试行），从不让设置段整个崩。
- */
-async function readModelBlockOf(): Promise<unknown> {
-  const res = await fetch(MODEL_BLOCK_ROUTE_PATH, { headers: { accept: 'application/json' } })
-  return await res.json()
-}
 
-/**
- * POST `/acp-agent/model-block`：一个动作（`set-provider` / `set-model` /
- * `reset` / `reload`）。宿主回 200 + JSON，`ok:false` 由面板折成状态条。
- */
-async function saveModelBlockOf(payload: Record<string, unknown>): Promise<unknown> {
-  const res = await fetch(MODEL_BLOCK_ROUTE_PATH, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  const body = await res.json()
-  if (body !== null && typeof body === 'object' && (body as { ok?: unknown }).ok !== true) {
-    throw new Error(`${String((body as { code?: unknown }).code ?? 'failed')}: ${String((body as { error?: unknown }).error ?? '')}`)
-  }
-  return body
-}
 
-/**
- * 枚举本插件挂载的 ACP preset id（`acp-grok`…，刷新器登记表的键）——屏蔽段
- * 「刷新模型列表」按钮的刷新目标。复用 `/acp-agent/selection` 的 GET：它列出的
- * 正是本插件 preset 行登记过的清单。坏情况都折成 reject（面板接住显示失败行），
- * 从不让设置段崩；空清单如实回空（没有可刷的对象，按钮空转一次）。
- */
-async function readRefreshTargetsOf(): Promise<readonly string[]> {
-  const res = await fetch(SELECTION_ROUTE_PATH, { headers: { accept: 'application/json' } })
-  const body: unknown = await res.json()
-  if (typeof body !== 'object' || body === null) throw new Error('bad-reply')
-  const presets = (body as { presets?: unknown }).presets
-  if (!Array.isArray(presets)) throw new Error('bad-reply')
-  return presets
-    .map(entry => (typeof entry === 'object' && entry !== null ? (entry as { preset?: unknown }).preset : undefined))
-    .filter((id): id is string => typeof id === 'string' && id !== '')
-}
 
 function catalogReaderOf(ctx: ClientPanelContext): (() => Promise<unknown>) | undefined {
   const direct = readService(ctx, 'remote.session')
