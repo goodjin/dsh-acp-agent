@@ -23,13 +23,6 @@ export type ClientLocaleKey =
   | 'quota.grok.weekly.title' | 'quota.grok.weekly.title.tier'
   | 'quota.login.cta' | 'quota.login.code' | 'quota.login.title'
   | 'recovery.interrupted.note' | 'recovery.interrupted.expand'
-  | 'acpVisibility.label' | 'acpVisibility.title' | 'acpVisibility.intro'
-  | 'acpVisibility.summary' | 'acpVisibility.summaryNone' | 'acpVisibility.reset'
-  | 'acpVisibility.reload' | 'acpVisibility.retry' | 'acpVisibility.loading'
-  | 'acpVisibility.empty' | 'acpVisibility.noModels' | 'acpVisibility.agentHiddenHint'
-  | 'acpVisibility.agentToggleNamed' | 'acpVisibility.modelToggleNamed'
-  | 'acpVisibility.agentFailure'
-  | 'acpVisibility.error.missing' | 'acpVisibility.error.shape' | 'acpVisibility.error.failed'
   | 'acpVisibility.refresh.button' | 'acpVisibility.refresh.named' | 'acpVisibility.refresh.refreshing'
   | 'acpVisibility.refresh.upstream' | 'acpVisibility.refresh.unverified'
   | 'acpVisibility.refresh.reread' | 'acpVisibility.refresh.codexHint' | 'acpVisibility.refresh.busy'
@@ -37,17 +30,6 @@ export type ClientLocaleKey =
   | 'acpVisibility.refresh.notLoggedIn' | 'acpVisibility.refresh.authFailed' | 'acpVisibility.refresh.emptyList'
   | 'acpVisibility.refresh.timeout' | 'acpVisibility.refresh.spawnFailed' | 'acpVisibility.refresh.sessionFailed'
   | 'acpVisibility.refresh.loginHint'
-  | 'acpVisibility.effective.ok'
-  | 'acpVisibility.effective.idle'
-  | 'acpVisibility.effective.missing'
-  | 'acpVisibility.effective.overridden'
-  | 'acpVisibility.effective.fileCorrupt'
-  | 'acpVisibility.effective.filePartial'
-  | 'acpVisibility.effective.hostSilent'
-  | 'acpVisibility.effective.expand'
-  | 'acpVisibility.effective.collapse'
-  | 'acpVisibility.effective.resetConfirm'
-  | 'acpVisibility.effective.cancel'
   | 'acpSelection.label' | 'acpSelection.title' | 'acpSelection.intro'
   | 'acpSelection.summary' | 'acpSelection.reload' | 'acpSelection.retry'
   | 'acpSelection.loading' | 'acpSelection.empty' | 'acpSelection.noModels' | 'acpSelection.error'
@@ -106,24 +88,6 @@ export const zh: Record<ClientLocaleKey, string> = {
   'acpSelection.modelToggleNamed': '{name}（{preset}）',
   'acpSelection.allOn': '当前用的是默认那一份（全部模型都在）。',
   'acpSelection.custom': '当前用的是你自己勾选的那一份。',
-  'acpVisibility.label': '提供方与模型',
-  'acpVisibility.title': '屏蔽提供方与模型',
-  'acpVisibility.intro': '被屏蔽的提供方与模型不会出现在模型选择里（输入框的模型入口、/model 弹窗、角色与子代理的模型选择）；整块屏蔽一个提供方时，设置 → 模型的提供方卡片也会消失，只屏蔽个别模型时那张卡片仍会列出那一行。屏蔽不只是藏起来：绕过选择器直接发送也会被拒绝。密钥与登录不受影响，恢复不会重新要密钥；选择保存在这台机器上，换浏览器不会丢，在面板里解除当即可用。',
-  'acpVisibility.summary': '已屏蔽 {agents} 个提供方、{models} 个模型。',
-  'acpVisibility.summaryNone': '当前没有屏蔽任何提供方或模型。',
-  'acpVisibility.reset': '全部恢复',
-  'acpVisibility.reload': '重新读取',
-  'acpVisibility.retry': '重试',
-  'acpVisibility.loading': '正在读取提供方与模型清单……',
-  'acpVisibility.empty': '这台主机没有列出任何模型提供方。',
-  'acpVisibility.noModels': '这个提供方没有可列出的模型。',
-  'acpVisibility.agentHiddenHint': '整个提供方已屏蔽；取消勾选后才能单独调整它下面的模型。',
-  'acpVisibility.agentToggleNamed': '屏蔽提供方：{name}',
-  'acpVisibility.modelToggleNamed': '屏蔽模型：{name}',
-  'acpVisibility.agentFailure': '模型目录读取失败：{message}',
-  'acpVisibility.error.missing': '这台主机没有提供模型目录（remote.session.modelCatalog）。',
-  'acpVisibility.error.shape': '模型目录的返回形状不符合预期。',
-  'acpVisibility.error.failed': '读取模型目录失败：{detail}',
   'acpVisibility.refresh.button': '刷新模型列表',
   'acpVisibility.refresh.named': '刷新 {name} 的模型列表',
   'acpVisibility.refresh.refreshing': '正在刷新模型列表……',
@@ -146,17 +110,6 @@ export const zh: Record<ClientLocaleKey, string> = {
   'progress.loading': '正在读新会话的历史 · {target}',
   'progress.ready': '新会话已就绪，正在切换 · {target}',
   'storagePosture.local': '设置保存在本机',
-  'acpVisibility.effective.ok': '生效中：已屏蔽 {providers} 个提供方、{models} 个模型（本机快照 {at}）。',
-  'acpVisibility.effective.idle': '宿主已确认屏蔽机制在位；当前没有屏蔽任何东西。',
-  'acpVisibility.effective.missing': '未生效：宿主没有 {method} 方法（DSH 版本可能变了）。',
-  'acpVisibility.effective.overridden': '未生效：{method} 被替换了（可能被别的插件或热重载换掉）；已尝试重新挂上。',
-  'acpVisibility.effective.fileCorrupt': '名单读不出来，当前没有屏蔽任何东西（模型列表不受影响）：{detail}',
-  'acpVisibility.effective.filePartial': '名单里有无法识别的内容，已忽略：{detail}',
-  'acpVisibility.effective.hostSilent': '宿主半边没有响应：插件行可能没挂上，或宿主没重启。',
-  'acpVisibility.effective.expand': '展开 {count} 个模型',
-  'acpVisibility.effective.collapse': '收起模型',
-  'acpVisibility.effective.resetConfirm': '确认全部恢复',
-  'acpVisibility.effective.cancel': '取消',
 }
 
 export const en: Record<ClientLocaleKey, string> = {
@@ -208,24 +161,6 @@ export const en: Record<ClientLocaleKey, string> = {
   'acpSelection.modelToggleNamed': '{name} ({preset})',
   'acpSelection.allOn': 'Currently using the default set (all models on).',
   'acpSelection.custom': 'Currently using your own selection.',
-  'acpVisibility.label': 'Providers & models',
-  'acpVisibility.title': 'Hide providers and models',
-  'acpVisibility.intro': 'Hidden providers and models do not appear in the model pickers (the composer model menu, the /model popup, the role and subagent model pickers); hiding a whole provider also removes its card from Settings → Models, while a hidden single model stays listed on that card. Hiding is more than a menu change: sending a hidden route by any other means is refused too. No key or login is touched, so restoring never asks for a key again; the choice is stored on this machine, survives a browser switch, and clearing it in this panel takes effect at once.',
-  'acpVisibility.summary': 'Hidden providers: {agents}; hidden models: {models}.',
-  'acpVisibility.summaryNone': 'No providers or models are hidden.',
-  'acpVisibility.reset': 'Restore all',
-  'acpVisibility.reload': 'Reload',
-  'acpVisibility.retry': 'Retry',
-  'acpVisibility.loading': 'Reading providers and models…',
-  'acpVisibility.empty': 'This host lists no model providers.',
-  'acpVisibility.noModels': 'This provider lists no models.',
-  'acpVisibility.agentHiddenHint': 'The whole provider is hidden; clear its checkbox to adjust individual models.',
-  'acpVisibility.agentToggleNamed': 'Hide provider: {name}',
-  'acpVisibility.modelToggleNamed': 'Hide model: {name}',
-  'acpVisibility.agentFailure': 'Model catalog failed: {message}',
-  'acpVisibility.error.missing': 'This host offers no model catalog (remote.session.modelCatalog).',
-  'acpVisibility.error.shape': 'The model catalog answered in an unexpected shape.',
-  'acpVisibility.error.failed': 'Reading the model catalog failed: {detail}',
   'acpVisibility.refresh.button': 'Refresh model list',
   'acpVisibility.refresh.named': 'Refresh the model list of {name}',
   'acpVisibility.refresh.refreshing': 'Refreshing the model list…',
@@ -248,17 +183,6 @@ export const en: Record<ClientLocaleKey, string> = {
   'progress.loading': 'Reading the new session’s history · {target}',
   'progress.ready': 'New session ready, switching · {target}',
   'storagePosture.local': 'Settings are stored on this machine',
-  'acpVisibility.effective.ok': 'In force: {providers} provider(s) and {models} model(s) hidden (local snapshot {at}).',
-  'acpVisibility.effective.idle': 'The host confirms hiding is in place; nothing is hidden right now.',
-  'acpVisibility.effective.missing': 'Not in force: the host has no {method} (the DSH version may have changed).',
-  'acpVisibility.effective.overridden': 'Not in force: {method} was replaced (another plugin or a hot reload); re-attaching was attempted.',
-  'acpVisibility.effective.fileCorrupt': 'The hide list cannot be read, so nothing is hidden right now (model lists are unaffected): {detail}',
-  'acpVisibility.effective.filePartial': 'Part of the hide list could not be understood and was ignored: {detail}',
-  'acpVisibility.effective.hostSilent': 'The host half is not responding: the plugin row may not be mounted, or the host was not restarted.',
-  'acpVisibility.effective.expand': 'Show {count} models',
-  'acpVisibility.effective.collapse': 'Hide models',
-  'acpVisibility.effective.resetConfirm': 'Restore all, for certain',
-  'acpVisibility.effective.cancel': 'Cancel',
 }
 
 /**
@@ -271,7 +195,6 @@ export const en: Record<ClientLocaleKey, string> = {
  */
 export const ja: Record<ClientLocaleKey, string> = {
   ...en,
-  'acpVisibility.intro': '非表示にしたプロバイダーとモデルはモデル選択（入力欄のモデルメニュー、/model ポップアップ、ロールとサブエージェントのモデル選択）に現れません。プロバイダーごと非表示にすると設定 → モデルのカードも消え、個別モデルだけを非表示にした場合はそのカードにその行が残ります。非表示はメニューだけの話ではありません。選択肢を迂回して送信しても拒否されます。キーとログインは触らず、復元でキーを再要求することもありません。選択はこのマシンに保存され、ブラウザーを変えても残り、このパネルで解除するとすぐに効きます。',
   'acpVisibility.refresh.button': 'モデルリストを更新',
   'acpVisibility.refresh.named': '{name} のモデルリストを更新',
   'acpVisibility.refresh.refreshing': 'モデルリストを更新中…',
@@ -290,22 +213,10 @@ export const ja: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.spawnFailed': '外部エージェントを起動できませんでした: {reason}',
   'acpVisibility.refresh.sessionFailed': '外部エージェントはモデル一覧を返しませんでした: {reason}',
   'acpVisibility.refresh.loginHint': 'まずターミナルで {command} を実行してから、もう一度更新してください。',
-  'acpVisibility.effective.ok': '有効：{providers} 個のプロバイダー、{models} 個のモデルを非表示中（ローカルスナップショット {at}）。',
-  'acpVisibility.effective.idle': 'ホストは非表示機構が有効であることを確認しました。現在は何も非表示にしていません。',
-  'acpVisibility.effective.missing': '無効：ホストに {method} がありません（DSH のバージョンが変わった可能性があります）。',
-  'acpVisibility.effective.overridden': '無効：{method} が置き換えられました（別のプラグインかホットリロード）。再適用を試みました。',
-  'acpVisibility.effective.fileCorrupt': '非表示リストを読み取れないため、現在は何も非表示にしていません（モデル一覧には影響しません）：{detail}',
-  'acpVisibility.effective.filePartial': '非表示リストの一部を解釈できず、無視しました：{detail}',
-  'acpVisibility.effective.hostSilent': 'ホスト側が応答していません。プラグインの行がマウントされていないか、ホストが再起動されていない可能性があります。',
-  'acpVisibility.effective.expand': '{count} 個のモデルを表示',
-  'acpVisibility.effective.collapse': 'モデルを折りたたむ',
-  'acpVisibility.effective.resetConfirm': 'すべて復元する（確定）',
-  'acpVisibility.effective.cancel': 'キャンセル',
 }
 
 export const es: Record<ClientLocaleKey, string> = {
   ...en,
-  'acpVisibility.intro': 'Los proveedores y modelos ocultos no aparecen en los selectores de modelo (el menú del compositor, la ventana /model, los selectores de rol y de subagente); ocultar un proveedor entero también quita su tarjeta de Ajustes → Modelos, mientras que un modelo oculto suelto sigue listado en esa tarjeta. Ocultar no es solo un cambio de menú: enviar una ruta oculta por cualquier otra vía también se rechaza. No se toca ninguna clave ni sesión, así que restaurar nunca vuelve a pedir una clave; la elección se guarda en esta máquina, sobrevive a un cambio de navegador y quitarla en este panel surte efecto de inmediato.',
   'acpVisibility.refresh.button': 'Actualizar lista de modelos',
   'acpVisibility.refresh.named': 'Actualizar la lista de modelos de {name}',
   'acpVisibility.refresh.refreshing': 'Actualizando la lista de modelos…',
@@ -324,22 +235,10 @@ export const es: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.spawnFailed': 'No se pudo iniciar el agente externo: {reason}',
   'acpVisibility.refresh.sessionFailed': 'El agente externo no publicó una lista de modelos: {reason}',
   'acpVisibility.refresh.loginHint': 'Ejecuta {command} en una terminal primero y vuelve a actualizar.',
-  'acpVisibility.effective.ok': 'En vigor: {providers} proveedor(es) y {models} modelo(s) ocultos (instantánea local {at}).',
-  'acpVisibility.effective.idle': 'El host confirma que el ocultamiento está activo; ahora mismo no hay nada oculto.',
-  'acpVisibility.effective.missing': 'Sin efecto: el host no tiene {method} (puede que la versión de DSH haya cambiado).',
-  'acpVisibility.effective.overridden': 'Sin efecto: {method} fue reemplazado (otro complemento o una recarga en caliente); se intentó volver a aplicarlo.',
-  'acpVisibility.effective.fileCorrupt': 'No se puede leer la lista de ocultos, así que ahora mismo no se oculta nada (las listas de modelos no se ven afectadas): {detail}',
-  'acpVisibility.effective.filePartial': 'Parte de la lista de ocultos no se pudo interpretar y se ignoró: {detail}',
-  'acpVisibility.effective.hostSilent': 'La mitad del host no responde: puede que la fila del complemento no esté montada o que el host no se haya reiniciado.',
-  'acpVisibility.effective.expand': 'Mostrar {count} modelos',
-  'acpVisibility.effective.collapse': 'Ocultar modelos',
-  'acpVisibility.effective.resetConfirm': 'Restaurar todo, seguro',
-  'acpVisibility.effective.cancel': 'Cancelar',
 }
 
 export const fr: Record<ClientLocaleKey, string> = {
   ...en,
-  'acpVisibility.intro': 'Les fournisseurs et modèles masqués n\'apparaissent pas dans les sélecteurs de modèle (menu du compositeur, fenêtre /model, sélecteurs de rôle et de sous-agent) ; masquer un fournisseur entier retire aussi sa carte de Réglages → Modèles, alors qu\'un modèle masqué isolé reste listé sur cette carte. Le masquage ne se limite pas au menu : envoyer une route masquée par un autre chemin est refusé aussi. Aucune clé ni session n\'est touchée, donc restaurer ne redemande jamais de clé ; le choix est stocké sur cette machine, survit à un changement de navigateur et le retirer dans ce panneau prend effet aussitôt.',
   'acpVisibility.refresh.button': 'Actualiser la liste des modèles',
   'acpVisibility.refresh.named': 'Actualiser la liste des modèles de {name}',
   'acpVisibility.refresh.refreshing': 'Actualisation de la liste des modèles…',
@@ -358,22 +257,10 @@ export const fr: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.spawnFailed': 'Impossible de lancer l\'agent externe : {reason}',
   'acpVisibility.refresh.sessionFailed': 'L\'agent externe n\'a pas publié de liste de modèles : {reason}',
   'acpVisibility.refresh.loginHint': 'Lancez d\'abord {command} dans un terminal, puis actualisez à nouveau.',
-  'acpVisibility.effective.ok': 'Actif : {providers} fournisseur(s) et {models} modèle(s) masqués (instantané local {at}).',
-  'acpVisibility.effective.idle': 'L\'hôte confirme que le masquage est en place ; rien n\'est masqué pour l\'instant.',
-  'acpVisibility.effective.missing': 'Inactif : l\'hôte n\'a pas de {method} (la version de DSH a peut-être changé).',
-  'acpVisibility.effective.overridden': 'Inactif : {method} a été remplacé (autre greffon ou rechargement à chaud) ; une nouvelle pose a été tentée.',
-  'acpVisibility.effective.fileCorrupt': 'La liste des masquages est illisible, donc rien n\'est masqué pour l\'instant (les listes de modèles ne sont pas affectées) : {detail}',
-  'acpVisibility.effective.filePartial': 'Une partie de la liste des masquages est incompréhensible et a été ignorée : {detail}',
-  'acpVisibility.effective.hostSilent': 'La moitié hôte ne répond pas : la ligne du greffon n\'est peut-être pas montée, ou l\'hôte n\'a pas été redémarré.',
-  'acpVisibility.effective.expand': 'Afficher {count} modèles',
-  'acpVisibility.effective.collapse': 'Replier les modèles',
-  'acpVisibility.effective.resetConfirm': 'Tout restaurer, confirmer',
-  'acpVisibility.effective.cancel': 'Annuler',
 }
 
 export const de: Record<ClientLocaleKey, string> = {
   ...en,
-  'acpVisibility.intro': 'Ausgeblendete Anbieter und Modelle erscheinen nicht in den Modellauswahlen (Modellmenü im Eingabefeld, /model-Popup, Rollen- und Subagenten-Auswahl); wird ein ganzer Anbieter ausgeblendet, verschwindet auch seine Karte unter Einstellungen → Modelle, ein einzelnes ausgeblendetes Modell bleibt dort aber gelistet. Ausblenden ist mehr als ein Menüeffekt: Auch wer eine ausgeblendete Route auf anderem Weg sendet, wird abgelehnt. Schlüssel und Anmeldungen bleiben unberührt, Wiederherstellen fragt nie wieder nach einem Schlüssel; die Wahl liegt auf dieser Maschine, übersteht einen Browserwechsel und wirkt beim Aufheben in diesem Panel sofort.',
   'acpVisibility.refresh.button': 'Modelliste aktualisieren',
   'acpVisibility.refresh.named': 'Modelliste von {name} aktualisieren',
   'acpVisibility.refresh.refreshing': 'Modelliste wird aktualisiert…',
@@ -392,22 +279,10 @@ export const de: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.spawnFailed': 'Der externe Agent konnte nicht gestartet werden: {reason}',
   'acpVisibility.refresh.sessionFailed': 'Der externe Agent hat keine Modellliste veröffentlicht: {reason}',
   'acpVisibility.refresh.loginHint': 'Führe zuerst {command} in einem Terminal aus und aktualisiere danach erneut.',
-  'acpVisibility.effective.ok': 'Aktiv: {providers} Anbieter und {models} Modelle ausgeblendet (lokaler Stand {at}).',
-  'acpVisibility.effective.idle': 'Der Host bestätigt, dass das Ausblenden greift; im Moment ist nichts ausgeblendet.',
-  'acpVisibility.effective.missing': 'Nicht aktiv: Der Host hat kein {method} (die DSH-Version hat sich möglicherweise geändert).',
-  'acpVisibility.effective.overridden': 'Nicht aktiv: {method} wurde ersetzt (anderes Plugin oder Hot Reload); erneutes Anhängen wurde versucht.',
-  'acpVisibility.effective.fileCorrupt': 'Die Ausblendliste ist nicht lesbar, daher wird derzeit nichts ausgeblendet (Modelllisten sind nicht betroffen): {detail}',
-  'acpVisibility.effective.filePartial': 'Ein Teil der Ausblendliste war nicht lesbar und wurde ignoriert: {detail}',
-  'acpVisibility.effective.hostSilent': 'Die Host-Hälfte antwortet nicht: Die Plugin-Zeile ist möglicherweise nicht eingehängt oder der Host wurde nicht neu gestartet.',
-  'acpVisibility.effective.expand': '{count} Modelle anzeigen',
-  'acpVisibility.effective.collapse': 'Modelle einklappen',
-  'acpVisibility.effective.resetConfirm': 'Alles wiederherstellen, bestätigen',
-  'acpVisibility.effective.cancel': 'Abbrechen',
 }
 
 export const ru: Record<ClientLocaleKey, string> = {
   ...en,
-  'acpVisibility.intro': 'Скрытые поставщики и модели не появляются в выборе моделей (меню модели в поле ввода, всплывающее окно /model, выбор роли и субагента); скрытие поставщика целиком убирает и его карточку в Настройки → Модели, а скрытая отдельная модель остаётся строкой на этой карточке. Скрытие — не только про меню: отправка скрытого маршрута любым другим способом тоже отклоняется. Ключи и входы не затрагиваются, поэтому восстановление никогда не попросит ключ снова; выбор хранится на этой машине, переживает смену браузера, а снятие в этой панели действует сразу.',
   'acpVisibility.refresh.button': 'Обновить список моделей',
   'acpVisibility.refresh.named': 'Обновить список моделей {name}',
   'acpVisibility.refresh.refreshing': 'Обновление списка моделей…',
@@ -426,22 +301,10 @@ export const ru: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.spawnFailed': 'Не удалось запустить внешнего агента: {reason}',
   'acpVisibility.refresh.sessionFailed': 'Внешний агент не опубликовал список моделей: {reason}',
   'acpVisibility.refresh.loginHint': 'Сначала выполните {command} в терминале, затем обновите снова.',
-  'acpVisibility.effective.ok': 'Действует: скрыто поставщиков — {providers}, моделей — {models} (локальный снимок {at}).',
-  'acpVisibility.effective.idle': 'Хост подтверждает, что скрытие включено; сейчас ничего не скрыто.',
-  'acpVisibility.effective.missing': 'Не действует: у хоста нет {method} (возможно, версия DSH изменилась).',
-  'acpVisibility.effective.overridden': 'Не действует: {method} заменён (другой плагин или горячая перезагрузка); повторное подключение выполнено.',
-  'acpVisibility.effective.fileCorrupt': 'Список скрытых не читается, поэтому сейчас ничего не скрыто (списки моделей не затронуты): {detail}',
-  'acpVisibility.effective.filePartial': 'Часть списка скрытых не удалось разобрать, она пропущена: {detail}',
-  'acpVisibility.effective.hostSilent': 'Сторона хоста не отвечает: строка плагина, возможно, не смонтирована или хост не перезапущен.',
-  'acpVisibility.effective.expand': 'Показать моделей: {count}',
-  'acpVisibility.effective.collapse': 'Свернуть модели',
-  'acpVisibility.effective.resetConfirm': 'Восстановить всё, подтвердить',
-  'acpVisibility.effective.cancel': 'Отмена',
 }
 
 export const pt: Record<ClientLocaleKey, string> = {
   ...en,
-  'acpVisibility.intro': 'Provedores e modelos ocultos não aparecem nos seletores de modelo (menu do compositor, janela /model, seletores de papel e de subagente); ocultar um provedor inteiro também remove o cartão dele em Configurações → Modelos, enquanto um modelo oculto isolado continua listado nesse cartão. Ocultar não é só uma mudança de menu: enviar uma rota oculta por qualquer outro caminho também é recusado. Nenhuma chave ou login é tocado, então restaurar nunca pede uma chave de novo; a escolha fica nesta máquina, sobrevive a uma troca de navegador e desfazê-la neste painel vale na hora.',
   'acpVisibility.refresh.button': 'Atualizar lista de modelos',
   'acpVisibility.refresh.named': 'Atualizar a lista de modelos de {name}',
   'acpVisibility.refresh.refreshing': 'Atualizando a lista de modelos…',
@@ -460,17 +323,6 @@ export const pt: Record<ClientLocaleKey, string> = {
   'acpVisibility.refresh.spawnFailed': 'Não foi possível iniciar o agente externo: {reason}',
   'acpVisibility.refresh.sessionFailed': 'O agente externo não publicou uma lista de modelos: {reason}',
   'acpVisibility.refresh.loginHint': 'Execute {command} em um terminal primeiro e atualize de novo.',
-  'acpVisibility.effective.ok': 'Em vigor: {providers} provedor(es) e {models} modelo(s) ocultos (instantâneo local {at}).',
-  'acpVisibility.effective.idle': 'O host confirma que o ocultamento está ativo; agora não há nada oculto.',
-  'acpVisibility.effective.missing': 'Sem efeito: o host não tem {method} (a versão do DSH pode ter mudado).',
-  'acpVisibility.effective.overridden': 'Sem efeito: {method} foi substituído (outro plugin ou recarga a quente); foi tentada a recolocação.',
-  'acpVisibility.effective.fileCorrupt': 'Não é possível ler a lista de ocultos, por isso nada está oculto agora (as listas de modelos não são afetadas): {detail}',
-  'acpVisibility.effective.filePartial': 'Parte da lista de ocultos não pôde ser interpretada e foi ignorada: {detail}',
-  'acpVisibility.effective.hostSilent': 'A metade do host não responde: a linha do plugin pode não estar montada ou o host não foi reiniciado.',
-  'acpVisibility.effective.expand': 'Mostrar {count} modelos',
-  'acpVisibility.effective.collapse': 'Recolher modelos',
-  'acpVisibility.effective.resetConfirm': 'Restaurar tudo, confirmar',
-  'acpVisibility.effective.cancel': 'Cancelar',
 }
 
 type Params = Readonly<Record<string, string | number>>

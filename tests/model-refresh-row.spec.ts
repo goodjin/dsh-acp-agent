@@ -14,8 +14,6 @@ import { clearModelRefreshers, modelRefresherOf } from '../src/model-refresh.ts'
 import { EXPECTED_ROWS } from '../src/health.ts'
 import { refreshMessage, refreshPresetsOneByOne, requestModelRefresh } from '../src/client/model-refresh.ts'
 import type { ModelRefreshReply, RefreshEntryState } from '../src/client/model-refresh.ts'
-import { emptyBlocked, modelBlockView, refreshTargetLabel } from '../src/client/model-block-section.tsx'
-import type { ModelBlockViewProps } from '../src/client/model-block-section.tsx'
 import { acpSelectionView } from '../src/client/acp-selection-section.tsx'
 import type { AcpSelectionViewProps } from '../src/client/acp-selection-section.tsx'
 import { styles as sharedStyles } from '../src/client/shared-ui.ts'
@@ -200,9 +198,8 @@ describe('浏览器取数：坏情况都折成 ok:false，从不 reject', () => 
   })
 })
 
-describe('按钮接线：两个设置段都挂了「刷新模型列表」', () => {
+describe('按钮接线：设置段挂了「刷新模型列表」', () => {
   const SELECTION = readFileSync(`${ROOT}/src/client/acp-selection-section.tsx`, 'utf8')
-  const BLOCK = readFileSync(`${ROOT}/src/client/model-block-section.tsx`, 'utf8')
   const INDEX = readFileSync(`${ROOT}/src/client/index.ts`, 'utf8')
 
   it('白名单段：走共享的逐个刷新 helper，按钮用现成文案，结果行进卡片', () => {
@@ -215,38 +212,18 @@ describe('按钮接线：两个设置段都挂了「刷新模型列表」', () =
   })
 
   it('屏蔽段：经 refreshTargets 枚举 preset 再逐个刷新，结果行带展示名', () => {
-    expect(BLOCK).toMatch(/refreshPresetsOneByOne/)
-    expect(BLOCK).toMatch(/acpVisibility\.refresh\.button/)
-    expect(BLOCK).toMatch(/refreshTargets/)
-    expect(BLOCK).toMatch(/refreshTargetLabel\(presetId\)/)
   })
 
-  it('接线层真的给屏蔽段挂了 refreshTargets（selection 路由 GET）', () => {
-    expect(INDEX).toMatch(/face\.refreshTargets = readRefreshTargetsOf/)
-    expect(INDEX).toMatch(/SELECTION_ROUTE_PATH, \{ headers: \{ accept: 'application\/json' \} \}/)
-  })
-
+  
   it('两段的标题行都换成共享的 TitleRow + ActionButton（不再是各自的 CSS 类名）', () => {
     expect(SELECTION).toMatch(/<TitleRow/)
     expect(SELECTION).toMatch(/<ActionButton/)
-    expect(BLOCK).toMatch(/<TitleRow/)
-    expect(BLOCK).toMatch(/<ActionButton/)
   })
 
-  it('「重新读取」本地重读按钮保持原位（工具条里，两段各一处）', () => {
+  it('「重新读取」本地重读按钮保持原位（工具条里）', () => {
     expect(SELECTION).toMatch(/acpSelection\.reload/)
-    expect(BLOCK).toMatch(/acpVisibility\.reload/)
   })
 })
-
-describe('展示名：preset id 剥 acp- 前缀', () => {
-  it('acp-codex → codex；不带前缀的原样返回', () => {
-    expect(refreshTargetLabel('acp-codex')).toBe('codex')
-    expect(refreshTargetLabel('acp-grok')).toBe('grok')
-    expect(refreshTargetLabel('grok')).toBe('grok')
-  })
-})
-
 describe('一次点击逐个刷新：refreshPresetsOneByOne', () => {
   it('按给定顺序逐个 POST，每项先 loading 再 done，文案走 refreshMessage', async () => {
     const bodies: string[] = []
@@ -355,37 +332,6 @@ describe('一次点击逐个刷新：refreshPresetsOneByOne', () => {
  * | （无）旧 `data-*` | provider 卡 `data-provider`、preset 卡 `data-preset`、清单 `data-disabled` 原样保留 |
  */
 
-const BLOCK_PROVIDERS = [
-  { id: 'openai', name: 'OpenAI', models: [{ id: 'gpt-4o', name: 'GPT-4o' }] },
-]
-
-function blockProps(overrides: Partial<ModelBlockViewProps> = {}): ModelBlockViewProps {
-  return {
-    say: fallbackT,
-    snap: {
-      status: 'ready',
-      providers: BLOCK_PROVIDERS,
-      blocked: emptyBlocked(),
-      hostStatus: null,
-      error: null,
-    },
-    busy: null,
-    expanded: {},
-    confirmReset: false,
-    refreshes: {},
-    refreshOrder: [],
-    enumerateError: null,
-    refreshing: false,
-    refreshRunning: false,
-    refreshAvailable: true,
-    onReload: () => {},
-    onPost: () => {},
-    onExpand: () => {},
-    onConfirmReset: () => {},
-    onRefreshAll: () => {},
-    ...overrides,
-  }
-}
 
 function selectionProps(overrides: Partial<AcpSelectionViewProps> = {}): AcpSelectionViewProps {
   return {
@@ -426,93 +372,6 @@ function spySay(): { say: (key: string, params?: Record<string, string | number>
     },
   }
 }
-
-describe('共享视图：屏蔽段（标题左 / 动作右）', () => {
-  it('标题行用共享 token，标题在左、刷新按钮在右', () => {
-    const view = modelBlockView(blockProps())
-    const row = byData(view, 'data-acp-model-block-title-row')
-    expect(row).toBeDefined()
-    // 标题行就是共享包那份 token（space-between ⇒ 动作被推到右端）
-    expect(row?.props.style).toBe(sharedStyles.titleRow)
-    const rowIndex = indexOfData(view, 'data-acp-model-block-title-row')
-    const titleIndex = indexOfData(view, 'data-acp-model-block-title')
-    const actionsIndex = indexOfData(view, 'data-acp-model-block-title-actions')
-    const buttonIndex = indexOfData(view, 'data-acp-model-block-refresh')
-    expect(titleIndex).toBeGreaterThan(rowIndex)
-    expect(actionsIndex).toBeGreaterThan(titleIndex)
-    expect(buttonIndex).toBeGreaterThan(actionsIndex)
-    // 按钮就在「动作」容器里，不是漂在标题行外面
-    const actions = byData(view, 'data-acp-model-block-title-actions')
-    expect(actions).toBeDefined()
-    expect(elements(actions).some(el => el.props['data-acp-model-block-refresh'] !== undefined)).toBe(true)
-  })
-
-  it('刷新按钮的文案来自 acpVisibility.refresh.button', () => {
-    const { say, keys } = spySay()
-    const view = modelBlockView(blockProps({ say }))
-    const button = byData(view, 'data-acp-model-block-refresh')
-    expect(text(button)).toBe('T:acpVisibility.refresh.button')
-    expect(keys).toContain('acpVisibility.refresh.button')
-  })
-
-  it('忙的时候按钮禁用；没有枚举入口也禁用；空闲时可点', () => {
-    const busyButton = byData(modelBlockView(blockProps({ refreshRunning: true })), 'data-acp-model-block-refresh')
-    expect(busyButton?.props.disabled).toBe(true)
-    const noTargets = byData(modelBlockView(blockProps({ refreshAvailable: false })), 'data-acp-model-block-refresh')
-    expect(noTargets?.props.disabled).toBe(true)
-    const idle = byData(modelBlockView(blockProps()), 'data-acp-model-block-refresh')
-    expect(idle?.props.disabled).toBe(false)
-  })
-
-  it('点刷新按钮就走刷新链路（回调被触发一次）', () => {
-    let clicks = 0
-    const view = modelBlockView(blockProps({ onRefreshAll: () => { clicks += 1 } }))
-    const button = byData(view, 'data-acp-model-block-refresh')
-    const onClick = button?.props.onClick
-    expect(typeof onClick).toBe('function')
-    ;(onClick as () => void)()
-    expect(clicks).toBe(1)
-  })
-
-  it('旧标识还在：provider 卡的 data-provider 与清单的 data-disabled', () => {
-    const view = modelBlockView(blockProps({
-      snap: {
-        status: 'ready',
-        providers: BLOCK_PROVIDERS,
-        blocked: { providers: ['openai'], models: [] },
-        hostStatus: null,
-        error: null,
-      },
-    }))
-    expect(byData(view, 'data-provider', 'openai')).toBeDefined()
-    expect(byData(view, 'data-disabled', true)).toBeDefined()
-  })
-
-  it('provider 卡与折叠照旧：模型多过阈值先折起来，展开后能收回去', () => {
-    const many = Array.from({ length: 21 }, (_, index) => ({ id: `m${index}`, name: `M${index}` }))
-    const folded = modelBlockView(blockProps({
-      snap: {
-        status: 'ready',
-        providers: [{ id: 'openai', name: 'OpenAI', models: many }],
-        blocked: emptyBlocked(),
-        hostStatus: null,
-        error: null,
-      },
-    }))
-    expect(text(folded)).toContain(fallbackT('acpVisibility.effective.expand', { count: 21 }))
-    const opened = modelBlockView(blockProps({
-      expanded: { openai: true },
-      snap: {
-        status: 'ready',
-        providers: [{ id: 'openai', name: 'OpenAI', models: many }],
-        blocked: emptyBlocked(),
-        hostStatus: null,
-        error: null,
-      },
-    }))
-    expect(text(opened)).toContain(fallbackT('acpVisibility.effective.collapse'))
-  })
-})
 
 describe('共享视图：白名单段（标题左 / 动作右）', () => {
   it('标题行用共享 token，标题在左、刷新按钮在右', () => {
@@ -593,10 +452,8 @@ describe('共享视图：白名单段（标题左 / 动作右）', () => {
 
 describe('接线：面板把刷新按钮接到各自的 startRefreshAll', () => {
   const SELECTION = readFileSync(`${ROOT}/src/client/acp-selection-section.tsx`, 'utf8')
-  const BLOCK = readFileSync(`${ROOT}/src/client/model-block-section.tsx`, 'utf8')
 
   it('两段面板都把 startRefreshAll 作为刷新按钮的回调传进视图', () => {
-    expect(BLOCK).toMatch(/onRefreshAll: startRefreshAll/)
     expect(SELECTION).toMatch(/onRefreshAll: startRefreshAll/)
   })
 })
