@@ -107,7 +107,7 @@ export interface ClaudeQuotaContext {
     register(route: {
       kind: 'exact'
       path: string
-      handler(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse): void | Promise<void>
+      handler(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, peer?: unknown): void | Promise<void>
     }): (() => void) | void
   }
   connection: {
@@ -143,8 +143,8 @@ export function registerClaudeQuotaRoute(ctx: ClaudeQuotaContext, deps: ClaudeQu
       ctx.webServer.register({
         kind: 'exact',
         path: QUOTA_ROUTE_PATH,
-        async handler(req, res) {
-          const admission = ctx.connection.admit(req)
+        async handler(req, res, peer) {
+          const admission = peer !== undefined ? { peer } : ctx.connection.admit(req)
           if ('rejection' in admission) {
             res.writeHead(admission.rejection)
             res.end(admission.rejection === 401 ? 'unauthorized' : 'forbidden')

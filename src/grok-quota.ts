@@ -149,7 +149,7 @@ export interface GrokQuotaContext {
     register(route: {
       kind: 'exact'
       path: string
-      handler(request: IncomingMessage, response: ServerResponse): void | Promise<void>
+      handler(request: IncomingMessage, response: ServerResponse, peer?: unknown): void | Promise<void>
     }): (() => void) | void
   }
   connection: {
@@ -217,9 +217,9 @@ export function registerGrokQuotaRoute(ctx: GrokQuotaContext, deps: GrokQuotaRou
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: QUOTA_ROUTE_PATH,
-    async handler(req, res) {
+    async handler(req, res, peer) {
       // 拒绝分支照官方 /api 的写法：状态码原样，短体固定。
-      const admission = ctx.connection.admit(req)
+      const admission = peer !== undefined ? { peer } : ctx.connection.admit(req)
       if ('rejection' in admission) {
         res.writeHead(admission.rejection)
         res.end(admission.rejection === 401 ? 'unauthorized' : 'forbidden')

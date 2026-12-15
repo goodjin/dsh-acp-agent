@@ -297,7 +297,7 @@ export interface HealthContext {
   get?(service: string): unknown
   inject?(deps: string[], body: (child: unknown) => void): unknown
   effect?(factory: () => unknown, label?: string): unknown
-  webServer?: { register(route: { kind: 'exact'; path: string; handler(req: unknown, res: unknown): void | Promise<void> }): (() => void) | void } | undefined
+  webServer?: { register(route: { kind: 'exact'; path: string; handler(req: unknown, res: unknown, peer?: unknown): void | Promise<void> }): (() => void) | void } | undefined
   connection?: { admit(request: unknown): { rejection?: number } | { peer?: unknown } } | undefined
 }
 
@@ -415,12 +415,12 @@ export function installHealth(ctx: HealthContext, deps: InstallHealthDeps = {}):
       webServer.register({
         kind: 'exact',
         path: HEALTH_ROUTE_PATH,
-        async handler(request: unknown, response: unknown) {
+        async handler(request: unknown, response: unknown, peer?: unknown) {
           const res = response as {
             writeHead(status: number, head?: Record<string, string>): void
             end(body?: string): void
           }
-          const admission = child.connection?.admit(request)
+          const admission = peer !== undefined ? { peer } : child.connection?.admit(request)
           if (admission !== undefined && admission !== null && 'rejection' in admission && typeof admission.rejection === 'number') {
             res.writeHead(admission.rejection, { 'content-type': 'text/plain; charset=utf-8' })
             res.end(admission.rejection === 401 ? 'unauthorized' : 'forbidden')
